@@ -1,12 +1,10 @@
-
-
 import os, subprocess
 import gradio as gr
 import shutil, time, torch, gc
 
 from datetime import datetime
 import pandas as pd
-import os, sys, subprocess,  numpy as np
+import os, sys, subprocess, numpy as np
 from pydub import AudioSegment
 try: 
     from whisperspeech.pipeline import Pipeline as TTS
@@ -18,15 +16,39 @@ except:
 class CachedModels:
     def __init__(self):
         csv_url = "https://raw.githubusercontent.com/R3gm/database_zip_files/main/archive/database.csv"
-        if os.path.exists("database.csv"):
-            self.cached_data = pd.read_csv("database.csv") 
-        else:
+        cache_file = "database.csv"
+        self.cached_data = None
+
+        # Try cached file first
+        if os.path.exists(cache_file):
+            try:
+                self.cached_data = pd.read_csv(cache_file)
+                if 'Filename' not in self.cached_data.columns:
+                    raise ValueError("Cached CSV missing 'Filename' column")
+            except Exception as e:
+                print(f"[CachedModels] Cached CSV invalid ({e}), re-downloading...")
+                self.cached_data = None
+
+        # Download if needed / invalid
+        if self.cached_data is None:
             self.cached_data = pd.read_csv(csv_url)
-            self.cached_data.to_csv("database.csv", index=False)
-        # Cache model urls        
+            self.cached_data.to_csv(cache_file, index=False)
+
+        # Normalize column name (case-insensitive + strip whitespace)
+        cols = {c.strip().lower(): c for c in self.cached_data.columns}
+        if 'filename' not in cols:
+            raise KeyError(
+                f"'Filename' column not found. Available columns: {list(self.cached_data.columns)}"
+            )
+        filename_col = cols['filename']
+
+        # Cache model urls
         self.models = {}
         for _, row in self.cached_data.iterrows():
-            filename = row['Filename']
+            filename = row[filename_col]
+            if not isinstance(filename, str) or not filename.strip():
+                continue
+            filename = filename.strip()
             url = None
             for value in row.values:
                 if isinstance(value, str) and "huggingface" in value:
@@ -34,23 +56,27 @@ class CachedModels:
                     break
             if url:
                 self.models[filename] = url
-    # Get cached model urls    
+
+    # Get cached model urls
     def get_models(self):
         return self.models
-        
-def show(path,ext,on_error=None):
+
+
+def show(path, ext, on_error=None):
     try:
         return list(filter(lambda x: x.endswith(ext), os.listdir(path)))
     except:
         return on_error
-    
+
+
 def run_subprocess(command):
     try:
         subprocess.run(command, check=True)
         return True, None
     except Exception as e:
         return False, e
-        
+
+
 def download_from_url(url=None, model=None):
     if not url:
         try:
@@ -67,8 +93,7 @@ def download_from_url(url=None, model=None):
     model = model.replace('.pth', '').replace('.index', '').replace('.zip', '')
     url = url.replace('/blob/main/', '/resolve/main/').strip()
 
-    for directory in ["downloads", "unzips","zip"]:
-        #shutil.rmtree(directory, ignore_errors=True)
+    for directory in ["downloads", "unzips", "zip"]:
         os.makedirs(directory, exist_ok=True)
 
     try:
@@ -83,7 +108,6 @@ def download_from_url(url=None, model=None):
             if "drive.google.com" in url:
                 url = url.split('/')[0]
                 subprocess.run(["gdown", url, "--fuzzy", "-O", f'downloads/{model}'])
-            
             else:
                 subprocess.run(["wget", url, "-O", f'downloads/{model}'])
 
@@ -116,19 +140,21 @@ def download_from_url(url=None, model=None):
         shutil.rmtree("unzips", ignore_errors=True)
         shutil.rmtree("zip", ignore_errors=True)
         return 'Done'
-        
+
+
 def speak(audio, text):
     print(f"({audio}, {text})")
     current_dir = os.getcwd()
     os.chdir('./gpt_sovits_demo')
     process = subprocess.Popen([
-        "python", "./zero.py",
+        sys.executable, "./zero.py",
         "--input_file", audio,
-        "--audio_lang", "English", 
+        "--audio_lang", "English",
         "--text", text,
         "--text_lang", "English"
     ], stdout=subprocess.PIPE, text=True)
-    
+
+    result = None
     for line in process.stdout:
         line = line.strip()
         if "All keys matched successfully" in line:
@@ -137,22 +163,33 @@ def speak(audio, text):
             path, finished = line[1:-1].split(", ")
             if finished:
                 os.chdir(current_dir)
-                return path
+                result = path
+                break
     os.chdir(current_dir)
-    return None
+    return result
+
 
 def whisperspeak(text, tts_lang, cps=10.5):
-    if whisperspeak_on is None: return None
-    if not "tts_pipe" in locals(): tts_pipe = TTS(t2s_ref='whisperspeech/whisperspeech:t2s-v1.95-small-8lang.model', s2a_ref='whisperspeech/whisperspeech:s2a-v1.95-medium-7lang.model')
+    if not whisperspeak_on:
+        return None
+    global tts_pipe
+    try:
+        tts_pipe
+    except NameError:
+        tts_pipe = TTS(
+            t2s_ref='whisperspeech/whisperspeech:t2s-v1.95-small-8lang.model',
+            s2a_ref='whisperspeech/whisperspeech:s2a-v1.95-medium-7lang.model'
+        )
     from fastprogress.fastprogress import master_bar, progress_bar
     master_bar.update = lambda *args, **kwargs: None
     progress_bar.update = lambda *args, **kwargs: None
-    
+
     output = f"audios/tts_audio_{datetime.now().strftime('%Y%m%d_%H%M%S')}.wav"
     tts_pipe.generate_to_file(output, text, cps=cps, lang=tts_lang)
     return os.path.abspath(output)
 
-def stereo_process(audio1,audio2,choice):
+
+def stereo_process(audio1, audio2, choice):
     audio = audio1 if choice == "Input" else audio2
     print(audio)
     sample_rate, audio_array = audio
@@ -160,10 +197,10 @@ def stereo_process(audio1,audio2,choice):
         audio_bytes = audio_array.tobytes()
         segment = AudioSegment(
             data=audio_bytes,
-            sample_width=audio_array.dtype.itemsize,  # 2 bytes for int16
-            frame_rate=sample_rate,  # Use the sample rate from your tuple
-            channels=1  # Adjust if your audio has more channels
-            )
+            sample_width=audio_array.dtype.itemsize,
+            frame_rate=sample_rate,
+            channels=1
+        )
         samples = np.array(segment.get_array_of_samples())
         delay_samples = int(segment.frame_rate * (0.6 / 1000.0))
         left_channel = np.zeros_like(samples)
@@ -173,11 +210,13 @@ def stereo_process(audio1,audio2,choice):
         return (sample_rate, stereo_samples.astype(np.int16))
     else:
         return audio
-    
+
+
 def sr_process(audio1, audio2, choice):
     torch.cuda.empty_cache()
     gc.collect()
-    if "tts_pipe" in locals(): del tts_pipe
+    if "tts_pipe" in globals():
+        del globals()["tts_pipe"]
     audio = audio1 if choice == "Input" else audio2
     sample_rate, audio_array = audio
     audio_segment = AudioSegment(
@@ -196,7 +235,8 @@ def sr_process(audio1, audio2, choice):
     venv_dir = "audiosr"
 
     def split_audio(input_file, output_folder, chunk_duration=5.12):
-        if os.path.exists(output_folder): shutil.rmtree(output_folder)
+        if os.path.exists(output_folder):
+            shutil.rmtree(output_folder)
         os.makedirs(output_folder, exist_ok=True)
         ffmpeg_command = f"ffmpeg -i {input_file} -f segment -segment_time {chunk_duration} -c:a pcm_s16le {output_folder}/out%03d.wav"
         subprocess.run(ffmpeg_command, shell=True, check=True)
@@ -216,12 +256,10 @@ def sr_process(audio1, audio2, choice):
         except subprocess.CalledProcessError as e:
             print(f"Error running audiosr: {e.stderr.decode()}")
 
-
     split_audio(temp_file, output_folder)
     file_list = create_file_list(output_folder)
     run_audiosr(file_list, model_name, suffix, guidance_scale, ddim_steps, output_folder, venv_dir)
 
-    output_file = None
     time.sleep(1)
     processed_chunks = []
     for root, dirs, files in os.walk(output_folder):
@@ -234,12 +272,11 @@ def sr_process(audio1, audio2, choice):
         merged_audio = sum(processed_chunks)
         output_file = os.path.join(output_folder, f"{choice}_merged{suffix}.wav")
         merged_audio.export(output_file, format="wav")
-        
+
         display_file = AudioSegment.from_file(output_file)
         sample_rate = display_file.frame_rate
         audio_array = np.array(display_file.get_array_of_samples())
         return (sample_rate, audio_array)
     else:
         print(f"Error: Could not find any processed audio chunks in {output_folder}")
-        return Non
-
+        return None

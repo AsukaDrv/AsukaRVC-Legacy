@@ -6,7 +6,7 @@ librosa>=0.10.0
 llvmlite
 fairseq @ git+https://github.com/One-sixth/fairseq.git
 faiss-cpu
-gradio>=3.41.2
+https://huggingface.co/ussoewwin/gradio/resolve/main/gradio-3.41.2-py3-none-any.whl
 Cython
 pydub>=0.25.1
 soundfile>=0.12.1

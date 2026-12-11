@@ -243,5 +243,3 @@ def sr_process(audio1, audio2, choice):
         print(f"Error: Could not find any processed audio chunks in {output_folder}")
         return Non
 
-
-Give full code. And no bullshit

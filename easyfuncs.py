@@ -1,7 +1,7 @@
 import os, subprocess
 import gradio as gr
 import shutil, time, torch, gc
-from mega import Mega
+
 from datetime import datetime
 import pandas as pd
 import os, sys, subprocess,  numpy as np
@@ -81,8 +81,7 @@ def download_from_url(url=None, model=None):
             if "drive.google.com" in url:
                 url = url.split('/')[0]
                 subprocess.run(["gdown", url, "--fuzzy", "-O", f'downloads/{model}'])
-            elif "mega.nz" in url:
-                Mega().download_url(url, 'downloads')
+            
             else:
                 subprocess.run(["wget", url, "-O", f'downloads/{model}'])
 

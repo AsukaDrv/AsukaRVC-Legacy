@@ -17,12 +17,12 @@ except Exception:
 # Class to handle caching model urls from a spreadsheet
 class CachedModels:
     def __init__(self):
-        csv_url = "https://docs.google.com/spreadsheets/d/1tAUaQrEHYgRsm1Lvrnj14HFHDwJWl0Bd9x0QePewNco/export?format=csv&gid=1977693859"
-        if os.path.exists("spreadsheet.csv"):
-            self.cached_data = pd.read_csv("spreadsheet.csv")
+        csv_url = "https://raw.githubusercontent.com/R3gm/database_zip_files/main/archive/database.csv"
+        if os.path.exists("database.csv"):
+            self.cached_data = pd.read_csv("database.csv")
         else:
             self.cached_data = pd.read_csv(csv_url)
-            self.cached_data.to_csv("spreadsheet.csv", index=False)
+            self.cached_data.to_csv("database.csv", index=False)
         # Cache model urls
         self.models = {}
         for _, row in self.cached_data.iterrows():

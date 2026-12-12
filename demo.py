@@ -1,6 +1,22 @@
 from original import *
-import shutil, glob
+import shutil, glob, os, logging
 from easyfuncs import download_from_url, CachedModels
+def configure_logging_libs(debug=False):
+    modules = [
+      "numba",
+      "httpx",
+      "markdown_it",
+      "fairseq",
+      "faiss",
+    ]
+    try:
+        for module in modules:
+            logging.getLogger(module).setLevel(logging.WARNING)
+        os.environ['TF_CPP_MIN_LOG_LEVEL'] = "3" if not debug else "1"
+
+    except Exception as error:
+        pass
+configure_logging_libs()
 
 
 os.makedirs("dataset",exist_ok=True)

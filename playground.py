@@ -8,7 +8,6 @@ Set the UI language with the RVC_LANG environment variable, for example:
 """
 
 import glob
-import logging
 import os
 import re
 import shutil
@@ -19,7 +18,6 @@ import zipfile
 from datetime import datetime
 
 import numpy as np
-import requests
 import torch
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -34,11 +32,13 @@ os.environ["weight_root"] = os.path.join("assets", "weights")
 import gradio as gr  # noqa: E402
 
 from rvc.configs.config import Config  # noqa: E402
+from rvc.lib.download import download_file  # noqa: E402
+from rvc.lib.logger import get_logger, setup_logging  # noqa: E402
 from rvc.i18n.i18n import I18nAuto  # noqa: E402
 from rvc.modules.vc.modules import VC  # noqa: E402
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-logger = logging.getLogger("playground")
+setup_logging()
+logger = get_logger("playground")
 
 i18n = I18nAuto()
 
@@ -119,27 +119,13 @@ def load_model_catalog():
 # Downloads
 # ----------------------------------------------------------------------------
 
-def download_file(url, dest):
-    """Stream a URL to dest. Writes to a .part file first so a broken download never looks complete."""
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    partial = dest + ".part"
-    with requests.get(url, stream=True, timeout=60) as response:
-        response.raise_for_status()
-        with open(partial, "wb") as f:
-            for chunk in response.iter_content(chunk_size=1 << 20):
-                f.write(chunk)
-    os.replace(partial, dest)
-    return dest
-
-
 def ensure_default_assets():
     for relative, url in DEFAULT_ASSETS.items():
         dest = os.path.join(ASSETS_DIR, relative)
         if os.path.exists(dest):
             continue
-        logger.info("Downloading %s", relative)
         try:
-            download_file(url, dest)
+            download_file(url, dest, desc=relative)
         except Exception as error:
             logger.error("Could not download %s: %s", relative, error)
 
@@ -444,7 +430,7 @@ def build_ui(catalog):
                         dropbox = gr.File(
                             label=i18n("Drop an audio file here."),
                             file_types=list(AUDIO_EXTENSIONS),
-                            type="filepath",
+                            type="file",  # Gradio 3 accepts "file", "binary" or "bytes"
                         )
                         dropbox.upload(fn=upload_file, inputs=[dropbox], outputs=[audio_picker])
 

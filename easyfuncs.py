@@ -5,6 +5,7 @@ import shutil, time, torch, gc
 from datetime import datetime
 import pandas as pd
 import sys, numpy as np
+from rvc.lib.download import download_file
 from pydub import AudioSegment
 try: 
     from whisperspeech.pipeline import Pipeline as TTS
@@ -98,18 +99,18 @@ def download_from_url(url=None, model=None):
 
     try:
         if url.endswith('.pth'):
-            subprocess.run(["wget", url, "-O", f'assets/weights/{model}.pth'])
+            download_file(url, f'assets/weights/{model}.pth')
         elif url.endswith('.index'):
             os.makedirs(f'logs/{model}', exist_ok=True)
-            subprocess.run(["wget", url, "-O", f'logs/{model}/added_{model}.index'])
+            download_file(url, f'logs/{model}/added_{model}.index')
         elif url.endswith('.zip'):
-            subprocess.run(["wget", url, "-O", f'downloads/{model}.zip'])
+            download_file(url, f'downloads/{model}.zip')
         else:
             if "drive.google.com" in url:
                 url = url.split('/')[0]
                 subprocess.run(["gdown", url, "--fuzzy", "-O", f'downloads/{model}'])
             else:
-                subprocess.run(["wget", url, "-O", f'downloads/{model}'])
+                download_file(url, f'downloads/{model}')
 
         downloaded_file = next((f for f in os.listdir("downloads")), None)
         if downloaded_file:

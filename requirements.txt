@@ -54,7 +54,8 @@ onnxruntime-gpu; sys_platform != "darwin"
 onnxruntime; sys_platform == "darwin"
 
 # Web UI
-gradio>=5.0,<6
+# Gradio 3 fork used for Python 3.13 support
+gradio @ git+https://github.com/sonic-coders/gradio3.git
 
 # Utilities
 yt-dlp

@@ -4,8 +4,6 @@ import json
 import logging
 import os
 import subprocess
-import sys
-import shutil
 
 import numpy as np
 import torch
@@ -13,7 +11,9 @@ from scipy.io.wavfile import read
 
 MATPLOTLIB_FLAG = False
 
-logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
+from rvc.lib.logger import setup_logging
+
+setup_logging()
 logger = logging
 
 

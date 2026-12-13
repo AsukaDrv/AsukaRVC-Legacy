@@ -1,10 +1,12 @@
 import os
 import hashlib
-import requests
-from io import BytesIO
-import logging
+import tarfile
+import zipfile
 
-logger = logging.getLogger(__name__)
+from rvc.lib.download import download_bytes, download_file
+from rvc.lib.logger import get_logger
+
+logger = get_logger(__name__)
 
 
 def sha256(f) -> str:
@@ -110,39 +112,21 @@ def check_all_assets() -> bool:
 
 
 def download_and_extract_tar_gz(url: str, folder: str):
-    import tarfile
-
-    logger.info(f"downloading {url}")
-    response = requests.get(url, stream=True, timeout=(5, 10))
-    with BytesIO() as out_file:
-        out_file.write(response.content)
-        out_file.seek(0)
-        logger.info(f"downloaded.")
-        with tarfile.open(fileobj=out_file, mode="r:gz") as tar:
-            tar.extractall(folder)
-        logger.info(f"extracted into {folder}")
+    buffer = download_bytes(url, desc=os.path.basename(url))
+    with tarfile.open(fileobj=buffer, mode="r:gz") as tar:
+        tar.extractall(folder)
+    logger.info("Extracted into %s", folder)
 
 
 def download_and_extract_zip(url: str, folder: str):
-    import zipfile
-
-    logger.info(f"downloading {url}")
-    response = requests.get(url, stream=True, timeout=(5, 10))
-    with BytesIO() as out_file:
-        out_file.write(response.content)
-        out_file.seek(0)
-        logger.info(f"downloaded.")
-        with zipfile.ZipFile(out_file) as zip_ref:
-            zip_ref.extractall(folder)
-        logger.info(f"extracted into {folder}")
+    buffer = download_bytes(url, desc=os.path.basename(url))
+    with zipfile.ZipFile(buffer) as zip_ref:
+        zip_ref.extractall(folder)
+    logger.info("Extracted into %s", folder)
 
 
 def download_dns_yaml(url: str, folder: str):
-    logger.info(f"downloading {url}")
-    response = requests.get(url, stream=True, timeout=(5, 10))
-    with open(os.path.join(folder, "dns.yaml"), "wb") as out_file:
-        out_file.write(response.content)
-        logger.info(f"downloaded into {folder}")
+    download_file(url, os.path.join(folder, "dns.yaml"), desc="dns.yaml")
 
 
 def download_all_assets(tmpdir: str, version="0.2.2"):

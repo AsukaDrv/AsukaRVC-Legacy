@@ -13,6 +13,7 @@ except ImportError:  # progress bar is optional
     tqdm = None
 
 from rvc.lib.train import utils
+from rvc.lib.logger import ColorFormatter, TqdmLoggingHandler
 
 
 # --------------------------------------------------------------------------- #
@@ -20,42 +21,6 @@ from rvc.lib.train import utils
 # --------------------------------------------------------------------------- #
 LOGGER_NAME = "rvc.train"
 logger = logging.getLogger(LOGGER_NAME)
-
-
-class TqdmLoggingHandler(logging.StreamHandler):
-    """Console handler that prints through tqdm.write so logs never break the bar."""
-
-    def emit(self, record):
-        try:
-            msg = self.format(record)
-            if tqdm is not None:
-                tqdm.write(msg, file=sys.stdout)
-            else:
-                sys.stdout.write(msg + "\n")
-            self.flush()
-        except Exception:
-            self.handleError(record)
-
-
-class ColorFormatter(logging.Formatter):
-    COLORS = {
-        logging.DEBUG: "\033[90m",
-        logging.INFO: "\033[0m",
-        logging.WARNING: "\033[33m",
-        logging.ERROR: "\033[31m",
-        logging.CRITICAL: "\033[1;31m",
-    }
-    RESET = "\033[0m"
-
-    def __init__(self, fmt, datefmt=None, use_color=True):
-        super().__init__(fmt, datefmt)
-        self.use_color = use_color
-
-    def format(self, record):
-        msg = super().format(record)
-        if self.use_color:
-            return f"{self.COLORS.get(record.levelno, '')}{msg}{self.RESET}"
-        return msg
 
 
 def setup_logger(model_dir, name=LOGGER_NAME):

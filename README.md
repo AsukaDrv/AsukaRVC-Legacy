@@ -68,6 +68,20 @@ assets/rmvpe/rmvpe.pt          # RMVPE pitch extractor
 
 Generator and discriminator pretrained weights go in `assets/pretrained/` (v1) and `assets/pretrained_v2/` (v2).
 
+## Logging and progress
+
+Every entry point uses the same logger (`rvc/lib/logger.py`). Log lines are printed through tqdm, so they never break a progress bar.
+
+- `RVC_LOG_LEVEL` sets the level: `DEBUG`, `INFO` (default), `WARNING`, `ERROR`.
+- `RVC_LOG_FILE` also appends every record to a file, for example `RVC_LOG_FILE=logs/rvc.log`.
+- `NO_COLOR` turns off colored console output.
+
+Downloads (base models, model URLs, Google Drive, mega.nz) show a single progress line that updates in place instead of printing per-chunk output.
+
+```bash
+RVC_LOG_LEVEL=DEBUG RVC_LOG_FILE=logs/rvc.log python playground.py
+```
+
 ## Language
 
 The UI language is chosen in this order: the `RVC_LANG` environment variable, then your system locale, then English. Language codes are case-insensitive and short forms work (`en`, `id`, `id_ID`, `id-ID`). Missing translations fall back to English.
@@ -125,6 +139,7 @@ Training can be started from the web UI. Each step (preprocessing, F0 extraction
 
 ## Notes on Python 3.13
 
+- Gradio is installed from the [sonic-coders/gradio3](https://github.com/sonic-coders/gradio3) fork. The playground UI builds on Python 3.13 with it.
 - The standard library `audioop` module was removed in Python 3.13. The `audioop-lts` package is installed automatically by `requirements.txt` to provide it for `pydub`.
 - Paths are built with `os.path.join` throughout, so the code runs the same on Windows, Linux and macOS.
 

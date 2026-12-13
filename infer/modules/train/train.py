@@ -2,14 +2,103 @@ import os
 import sys
 import logging
 
-logger = logging.getLogger(__name__)
-
 now_dir = os.getcwd()
 sys.path.append(os.path.join(now_dir))
 
 import datetime
 
+try:
+    from tqdm import tqdm
+except ImportError:  # progress bar is optional
+    tqdm = None
+
 from infer.lib.train import utils
+
+
+# --------------------------------------------------------------------------- #
+# Logging
+# --------------------------------------------------------------------------- #
+LOGGER_NAME = "rvc.train"
+logger = logging.getLogger(LOGGER_NAME)
+
+
+class TqdmLoggingHandler(logging.StreamHandler):
+    """Console handler that prints through tqdm.write so logs never break the bar."""
+
+    def emit(self, record):
+        try:
+            msg = self.format(record)
+            if tqdm is not None:
+                tqdm.write(msg, file=sys.stdout)
+            else:
+                sys.stdout.write(msg + "\n")
+            self.flush()
+        except Exception:
+            self.handleError(record)
+
+
+class ColorFormatter(logging.Formatter):
+    COLORS = {
+        logging.DEBUG: "\033[90m",
+        logging.INFO: "\033[0m",
+        logging.WARNING: "\033[33m",
+        logging.ERROR: "\033[31m",
+        logging.CRITICAL: "\033[1;31m",
+    }
+    RESET = "\033[0m"
+
+    def __init__(self, fmt, datefmt=None, use_color=True):
+        super().__init__(fmt, datefmt)
+        self.use_color = use_color
+
+    def format(self, record):
+        msg = super().format(record)
+        if self.use_color:
+            return f"{self.COLORS.get(record.levelno, '')}{msg}{self.RESET}"
+        return msg
+
+
+def setup_logger(model_dir, name=LOGGER_NAME):
+    """Console (colored, tqdm-safe) + file (detailed) logger. Safe to call repeatedly."""
+    log = logging.getLogger(name)
+    if getattr(log, "_rvc_configured", False):
+        return log
+
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    os.makedirs(model_dir, exist_ok=True)
+
+    console = TqdmLoggingHandler()
+    console.setLevel(logging.INFO)
+    console.setFormatter(
+        ColorFormatter(
+            "%(asctime)s | %(levelname)-7s | %(message)s",
+            "%H:%M:%S",
+            use_color=sys.stdout.isatty(),
+        )
+    )
+
+    file_handler = logging.FileHandler(
+        os.path.join(model_dir, "train.log"), mode="a", encoding="utf-8"
+    )
+    file_handler.setLevel(logging.INFO)
+    file_handler.setFormatter(
+        logging.Formatter(
+            "%(asctime)s | %(levelname)-8s | %(processName)s | "
+            "%(filename)s:%(lineno)d | %(message)s",
+            "%Y-%m-%d %H:%M:%S",
+        )
+    )
+
+    log.addHandler(console)
+    log.addHandler(file_handler)
+    log._rvc_configured = True
+    return log
+
+
+def format_seconds(seconds):
+    return str(datetime.timedelta(seconds=int(seconds)))
+
 
 hps = utils.get_hparams()
 os.environ["CUDA_VISIBLE_DEVICES"] = hps.gpus.replace("-", ",")
@@ -95,20 +184,21 @@ class EpochRecorder:
 def main():
     n_gpus = torch.cuda.device_count()
 
+    log = setup_logger(hps.model_dir)
+
     if torch.cuda.is_available() == False and torch.backends.mps.is_available() == True:
         n_gpus = 1
     if n_gpus < 1:
         # patch to unblock people without gpus. there is probably a better way.
-        print("NO GPU DETECTED: falling back to CPU - this may take a while")
+        log.warning("No GPU detected: falling back to CPU, this may take a while")
         n_gpus = 1
     os.environ["MASTER_ADDR"] = "localhost"
     os.environ["MASTER_PORT"] = str(randint(20000, 55555))
     children = []
-    logger = utils.get_logger(hps.model_dir)
     for i in range(n_gpus):
         subproc = mp.Process(
             target=run,
-            args=(i, n_gpus, hps, logger),
+            args=(i, n_gpus, hps, log),
         )
         children.append(subproc)
         subproc.start()
@@ -120,7 +210,24 @@ def main():
 def run(rank, n_gpus, hps, logger: logging.Logger):
     global global_step
     if rank == 0:
-        # logger = utils.get_logger(hps.model_dir)
+        # With "spawn" the handlers don't survive pickling, so configure again here.
+        logger = setup_logger(hps.model_dir)
+        logger.info("=" * 60)
+        logger.info(
+            "Training start | name=%s | version=%s | sr=%s | f0=%s | gpus=%d",
+            hps.name,
+            hps.version,
+            hps.sample_rate,
+            hps.if_f0,
+            n_gpus,
+        )
+        logger.info(
+            "batch_size=%s | total_epoch=%s | save_every_epoch=%s | fp16=%s",
+            hps.train.batch_size,
+            hps.total_epoch,
+            hps.save_every_epoch,
+            hps.train.fp16_run,
+        )
         logger.info(hps)
         # utils.check_git_hash(hps.model_dir)
         writer = SummaryWriter(log_dir=hps.model_dir)
@@ -162,6 +269,12 @@ def run(rank, n_gpus, hps, logger: logging.Logger):
         persistent_workers=True,
         prefetch_factor=8,
     )
+    if rank == 0:
+        logger.info(
+            "Dataset: %d samples | %d steps per epoch",
+            len(train_dataset),
+            len(train_loader),
+        )
     if hps.if_f0 == 1:
         net_g = RVC_Model_f0(
             hps.data.filter_length // 2 + 1,
@@ -210,48 +323,50 @@ def run(rank, n_gpus, hps, logger: logging.Logger):
             utils.latest_checkpoint_path(hps.model_dir, "D_*.pth"), net_d, optim_d
         )  # D多半加载没事
         if rank == 0:
-            logger.info("loaded D")
+            logger.info("Loaded discriminator checkpoint")
         # _, _, _, epoch_str = utils.load_checkpoint(utils.latest_checkpoint_path(hps.model_dir, "G_*.pth"), net_g, optim_g,load_opt=0)
         _, _, _, epoch_str = utils.load_checkpoint(
             utils.latest_checkpoint_path(hps.model_dir, "G_*.pth"), net_g, optim_g
         )
         global_step = (epoch_str - 1) * len(train_loader)
+        if rank == 0:
+            logger.info(
+                "Resuming from epoch %d (global_step=%d)", epoch_str, global_step
+            )
         # epoch_str = 1
         # global_step = 0
     except:  # 如果首次不能加载，加载pretrain
         # traceback.print_exc()
         epoch_str = 1
         global_step = 0
+        if rank == 0:
+            logger.info("No checkpoint found, starting from epoch 1")
         if hps.pretrainG != "":
             if rank == 0:
-                logger.info("loaded pretrained %s" % (hps.pretrainG))
+                logger.info("Loaded pretrained G: %s" % (hps.pretrainG))
             if hasattr(net_g, "module"):
-                logger.info(
-                    net_g.module.load_state_dict(
-                        torch.load(hps.pretrainG, map_location="cpu")["model"]
-                    )
+                msg = net_g.module.load_state_dict(
+                    torch.load(hps.pretrainG, map_location="cpu")["model"]
                 )  ##测试不加载优化器
             else:
-                logger.info(
-                    net_g.load_state_dict(
-                        torch.load(hps.pretrainG, map_location="cpu")["model"]
-                    )
+                msg = net_g.load_state_dict(
+                    torch.load(hps.pretrainG, map_location="cpu")["model"]
                 )  ##测试不加载优化器
+            if rank == 0:
+                logger.info(msg)
         if hps.pretrainD != "":
             if rank == 0:
-                logger.info("loaded pretrained %s" % (hps.pretrainD))
+                logger.info("Loaded pretrained D: %s" % (hps.pretrainD))
             if hasattr(net_d, "module"):
-                logger.info(
-                    net_d.module.load_state_dict(
-                        torch.load(hps.pretrainD, map_location="cpu")["model"]
-                    )
+                msg = net_d.module.load_state_dict(
+                    torch.load(hps.pretrainD, map_location="cpu")["model"]
                 )
             else:
-                logger.info(
-                    net_d.load_state_dict(
-                        torch.load(hps.pretrainD, map_location="cpu")["model"]
-                    )
+                msg = net_d.load_state_dict(
+                    torch.load(hps.pretrainD, map_location="cpu")["model"]
                 )
+            if rank == 0:
+                logger.info(msg)
 
     scheduler_g = torch.optim.lr_scheduler.ExponentialLR(
         optim_g, gamma=hps.train.lr_decay, last_epoch=epoch_str - 2
@@ -393,7 +508,21 @@ def train_and_evaluate(
         # Loader
         data_iterator = enumerate(train_loader)
 
+    # Progress bar (rank 0 only)
+    steps_per_epoch = len(train_loader)
+    pbar = None
+    if rank == 0 and tqdm is not None:
+        pbar = tqdm(
+            total=steps_per_epoch,
+            desc=f"Epoch {epoch}/{hps.total_epoch}",
+            unit="step",
+            dynamic_ncols=True,
+            leave=False,
+            file=sys.stdout,
+        )
+
     # Run steps
+    epoch_start = ttime()
     epoch_recorder = EpochRecorder()
     for batch_idx, info in data_iterator:
         # Data
@@ -500,23 +629,49 @@ def train_and_evaluate(
         scaler.update()
 
         if rank == 0:
+            if pbar is not None:
+                pbar.update(1)
+
             if global_step % hps.train.log_interval == 0:
                 lr = optim_g.param_groups[0]["lr"]
-                logger.info(
-                    "Train Epoch: {} [{:.0f}%]".format(
-                        epoch, 100.0 * batch_idx / len(train_loader)
-                    )
-                )
                 # Amor For Tensorboard display
                 if loss_mel > 75:
                     loss_mel = 75
                 if loss_kl > 9:
                     loss_kl = 9
 
-                logger.info([global_step, lr])
+                # .item() only on log steps to avoid a GPU sync every step
+                v_disc = float(loss_disc)
+                v_gen = float(loss_gen)
+                v_fm = float(loss_fm)
+                v_mel = float(loss_mel)
+                v_kl = float(loss_kl)
+
                 logger.info(
-                    f"loss_disc={loss_disc:.3f}, loss_gen={loss_gen:.3f}, loss_fm={loss_fm:.3f},loss_mel={loss_mel:.3f}, loss_kl={loss_kl:.3f}"
+                    "Epoch %d/%d [%3.0f%%] step=%d lr=%.2e | "
+                    "disc=%.3f gen=%.3f fm=%.3f mel=%.3f kl=%.3f",
+                    epoch,
+                    hps.total_epoch,
+                    100.0 * batch_idx / steps_per_epoch,
+                    global_step,
+                    lr,
+                    v_disc,
+                    v_gen,
+                    v_fm,
+                    v_mel,
+                    v_kl,
                 )
+                if pbar is not None:
+                    pbar.set_postfix(
+                        step=global_step,
+                        disc=f"{v_disc:.2f}",
+                        gen=f"{v_gen:.2f}",
+                        mel=f"{v_mel:.2f}",
+                        kl=f"{v_kl:.2f}",
+                        lr=f"{lr:.1e}",
+                        refresh=False,
+                    )
+
                 scalar_dict = {
                     "loss/g/total": loss_gen_all,
                     "loss/d/total": loss_disc,
@@ -561,6 +716,9 @@ def train_and_evaluate(
         global_step += 1
     # /Run steps
 
+    if pbar is not None:
+        pbar.close()
+
     if epoch % hps.save_every_epoch == 0 and rank == 0:
         if hps.if_latest == 0:
             utils.save_checkpoint(
@@ -592,6 +750,7 @@ def train_and_evaluate(
                 epoch,
                 os.path.join(hps.model_dir, "D_{}.pth".format(2333333)),
             )
+        logger.info("Saved checkpoint at epoch %d (step %d)", epoch, global_step)
         if rank == 0 and hps.save_every_weights == "1":
             if hasattr(net_g, "module"):
                 ckpt = net_g.module.state_dict()
@@ -615,7 +774,15 @@ def train_and_evaluate(
             )
 
     if rank == 0:
-        logger.info("====> Epoch: {} {}".format(epoch, epoch_recorder.record()))
+        epoch_time = ttime() - epoch_start
+        remaining = max(hps.total_epoch - epoch, 0)
+        logger.info(
+            "====> Epoch %d/%d done | %s | ETA %s",
+            epoch,
+            hps.total_epoch,
+            epoch_recorder.record(),
+            format_seconds(epoch_time * remaining),
+        )
     if epoch >= hps.total_epoch and rank == 0:
         logger.info("Training is done. The program is closed.")
 

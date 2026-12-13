@@ -58,6 +58,7 @@ gradio>=5.0,<6
 
 # Utilities
 yt-dlp
+gdown>=5.2
 edge-tts>=7.2.0
 pysrt
 beautifulsoup4

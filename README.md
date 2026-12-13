@@ -68,12 +68,40 @@ assets/rmvpe/rmvpe.pt          # RMVPE pitch extractor
 
 Generator and discriminator pretrained weights go in `assets/pretrained/` (v1) and `assets/pretrained_v2/` (v2).
 
+## Language
+
+The UI language is chosen in this order: the `RVC_LANG` environment variable, then your system locale, then English. Language codes are case-insensitive and short forms work (`en`, `id`, `id_ID`, `id-ID`). Missing translations fall back to English.
+
+```bash
+RVC_LANG=id_ID python demo.py         # Indonesian
+RVC_LANG=en_US python playground.py   # English
+```
+
+Available locales are in `rvc/i18n/locale/`: en_US, id_ID, zh_CN, zh_TW, zh_HK, zh_SG, ja_JP, ko_KR, es_ES, fr_FR, it_IT, pt_BR, ru_RU, tr_TR.
+
+To maintain translations:
+
+```bash
+python rvc/i18n/scan_i18n.py              # report keys used in code vs zh_CN
+python rvc/i18n/scan_i18n.py --write      # add new keys to zh_CN
+python rvc/i18n/locale_diff.py            # report each locale vs zh_CN
+python rvc/i18n/locale_diff.py --fix      # add missing keys to each locale
+```
+
 ## Usage
 
 ### Web UI
 
 ```bash
 python demo.py
+```
+
+### PlayGround (simple UI)
+
+`playground.py` is a smaller Gradio interface for quick conversions: pick a model, pick or record audio, convert, and download new models from a URL, Google Drive, mega.nz, or the built-in model list.
+
+```bash
+python playground.py
 ```
 
 ### Command-line inference

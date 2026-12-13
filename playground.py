@@ -1,331 +1,502 @@
-import gradio as gr
-import os, shutil
-import subprocess, glob
+"""AsukaRVC PlayGround: a small Gradio UI for quick voice conversion.
+
+Run it from anywhere:
+    python playground.py
+
+Set the UI language with the RVC_LANG environment variable, for example:
+    RVC_LANG=id_ID python playground.py
+"""
+
+import glob
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
 from datetime import datetime
-from rvc.tools.useftools import models
-try:
-    from mega import Mega  # optional: only needed for mega.nz links
-except ImportError:
-    Mega = None
-os.environ["rmvpe_root"] = "assets/rmvpe"
-os.environ['index_root']="logs"
-os.environ['weight_root']="assets/weights"
-from rvc.modules.vc.modules import VC
-from rvc.configs.config import Config
-import torch
-from pydub import AudioSegment
+
 import numpy as np
-os.makedirs(os.path.join(".", "audios"), exist_ok=True)
-config = Config()
-vc = VC(config)
+import requests
+import torch
 
-def stereo(audio_path, delay_ms=0.6):
-    sample_rate, audio_array = audio_path
-    if len(audio_array.shape) == 1:
-        audio_bytes = audio_array.tobytes()
-        mono_audio = AudioSegment(
-            data=audio_bytes,
-            sample_width=audio_array.dtype.itemsize,  # 2 bytes for int16
-            frame_rate=sample_rate,  # Use the sample rate from your tuple
-            channels=1  # Adjust if your audio has more channels
-            )
-        samples = np.array(mono_audio.get_array_of_samples())
-        delay_samples = int(mono_audio.frame_rate * (delay_ms / 1000.0))
-        left_channel = np.zeros_like(samples)
-        right_channel = samples
-        left_channel[delay_samples:] = samples[:-delay_samples] #Offset to the left
-        stereo_samples = np.column_stack((left_channel, right_channel))
-        return (sample_rate, stereo_samples.astype(np.int16))
-    else:
-        return audio_path
-    
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+os.chdir(ROOT_DIR)
+sys.path.insert(0, ROOT_DIR)
+
+# The RVC core reads these paths from the environment, so set them before importing it.
+os.environ["rmvpe_root"] = os.path.join("assets", "rmvpe")
+os.environ["index_root"] = "logs"
+os.environ["weight_root"] = os.path.join("assets", "weights")
+
+import gradio as gr  # noqa: E402
+
+from rvc.configs.config import Config  # noqa: E402
+from rvc.i18n.i18n import I18nAuto  # noqa: E402
+from rvc.modules.vc.modules import VC  # noqa: E402
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("playground")
+
+i18n = I18nAuto()
+
+ASSETS_DIR = os.path.join(ROOT_DIR, "assets")
+WEIGHTS_DIR = os.path.join(ASSETS_DIR, "weights")
+LOGS_DIR = os.path.join(ROOT_DIR, "logs")
+AUDIO_DIR = os.path.join(ROOT_DIR, "audios")
+INFER_CLI = os.path.join(ROOT_DIR, "rvc", "tools", "cmd", "infer_cli.py")
+AUDIO_EXTENSIONS = (".wav", ".mp3", ".ogg", ".flac", ".aac")
+MODEL_EXTENSIONS = (".pth", ".index", ".zip")
+
+# Base models downloaded on first start if they are missing.
+DEFAULT_ASSETS = {
+    "rmvpe/rmvpe.pt": "https://huggingface.co/Rejekts/project/resolve/main/rmvpe.pt",
+    "hubert/hubert_base.pt": "https://huggingface.co/Rejekts/project/resolve/main/hubert_base.pt",
+    "pretrained_v2/D40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/D40k.pth",
+    "pretrained_v2/G40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/G40k.pth",
+    "pretrained_v2/f0D40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/f0D40k.pth",
+    "pretrained_v2/f0G40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/f0G40k.pth",
+}
+
+vc = None  # created in main()
+
+
+# ----------------------------------------------------------------------------
+# Small helpers
+# ----------------------------------------------------------------------------
+
 def warn(text):
-    try: gr.Warning(text)
-    except: pass
+    logger.warning(text)
+    try:
+        gr.Warning(text)
+    except Exception:
+        pass
 
-def load_model(model_picker,index_picker):
-    logs = show_available("logs")
-    if model_picker.replace(".pth","") in logs:
-        log = model_picker.replace(".pth","")
-    else:
-        log = index_picker
-        warn("Could not find a matching index file.")
-    vc.get_vc(model_picker,0,0)
-    return {"choices":logs,"value":log,"__type__": "update"}
 
-def convert(audio_picker,model_picker,index_picker,index_rate,pitch,method):
-    warn("Your audio is being converted. Please wait.")
-    now = datetime.now().strftime("%d%m%Y%H%M%S")
-    index_files = glob.glob(f"logs/{index_picker}/*.index")
-    if index_files:
-        print(f"Found index: {index_files[0]}")
+def show_available(folder, suffix=None):
+    """List entries in a folder (optionally filtered by suffix). Never empty: returns [""]."""
+    if not os.path.isdir(folder):
+        return [""]
+    names = sorted(n for n in os.listdir(folder) if suffix is None or n.endswith(suffix))
+    return names or [""]
+
+
+def weights_update(value=None):
+    update = {"choices": show_available(WEIGHTS_DIR, ".pth"), "__type__": "update"}
+    if value is not None:
+        update["value"] = value
+    return update
+
+
+def sanitize_model_name(name):
+    """Turn a user-supplied name into a safe folder/file stem (Unicode letters are kept)."""
+    name = os.path.basename(name.strip())
+    for ext in MODEL_EXTENSIONS:
+        if name.lower().endswith(ext):
+            name = name[: -len(ext)]
+            break
+    return re.sub(r"[^\w\-.]+", "_", name).strip("._")
+
+
+def model_name_from_url(url):
+    return os.path.basename(url.split("?")[0].rstrip("/"))
+
+
+def load_model_catalog():
+    """Model list from the community spreadsheet. Empty if offline or unavailable."""
+    try:
+        from rvc.tools.useftools import models
+
+        return models
+    except Exception as error:
+        logger.warning("Model catalog unavailable: %s", error)
+        return {}
+
+
+# ----------------------------------------------------------------------------
+# Downloads
+# ----------------------------------------------------------------------------
+
+def download_file(url, dest):
+    """Stream a URL to dest. Writes to a .part file first so a broken download never looks complete."""
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    partial = dest + ".part"
+    with requests.get(url, stream=True, timeout=60) as response:
+        response.raise_for_status()
+        with open(partial, "wb") as f:
+            for chunk in response.iter_content(chunk_size=1 << 20):
+                f.write(chunk)
+    os.replace(partial, dest)
+    return dest
+
+
+def ensure_default_assets():
+    for relative, url in DEFAULT_ASSETS.items():
+        dest = os.path.join(ASSETS_DIR, relative)
+        if os.path.exists(dest):
+            continue
+        logger.info("Downloading %s", relative)
+        try:
+            download_file(url, dest)
+        except Exception as error:
+            logger.error("Could not download %s: %s", relative, error)
+
+
+def _optional_import(module, message):
+    try:
+        return __import__(module)
+    except ImportError as error:
+        raise RuntimeError(i18n(message)) from error
+
+
+def _download_source(url, model, folder):
+    """Download a model source into folder and return the local file path."""
+    if "drive.google.com" in url:
+        gdown = _optional_import("gdown", "Install gdown to download from Google Drive links.")
+        target = os.path.join(folder, f"{model}.zip")
+        gdown.download(url, target, quiet=False, fuzzy=True)
+        return target
+
+    if "mega.nz" in url:
+        _optional_import("mega", "Install mega.py to download from mega.nz links.")
+        from mega import Mega
+
+        Mega().download_url(url, folder)
+        files = os.listdir(folder)
+        if not files:
+            raise RuntimeError(i18n("Download failed. Check the console for details."))
+        return os.path.join(folder, files[0])
+
+    filename = model_name_from_url(url) or f"{model}.zip"
+    target = os.path.join(folder, filename)
+    download_file(url, target)
+    return target
+
+
+def _install_single(path, model):
+    """Copy a .pth (inference weights) or .index file into the right folder. Returns True if installed."""
+    if path.endswith(".index"):
+        dest_dir = os.path.join(LOGS_DIR, model)
+        os.makedirs(dest_dir, exist_ok=True)
+        shutil.copy2(path, os.path.join(dest_dir, os.path.basename(path)))
+        return True
+    if path.endswith(".pth"):
+        os.makedirs(WEIGHTS_DIR, exist_ok=True)
+        shutil.copy2(path, os.path.join(WEIGHTS_DIR, f"{model}.pth"))
+        return True
+    return False
+
+
+def install_downloaded(path, model):
+    """Install a downloaded file. Archives are extracted; training checkpoints (G_/D_) are skipped."""
+    if not zipfile.is_zipfile(path):
+        return _install_single(path, model)
+
+    installed = False
+    with tempfile.TemporaryDirectory() as extract_dir:
+        with zipfile.ZipFile(path) as archive:
+            archive.extractall(extract_dir)
+        for root, _, files in os.walk(extract_dir):
+            for name in files:
+                if name.endswith(".pth") and ("G_" in name or "D_" in name):
+                    continue
+                installed |= _install_single(os.path.join(root, name), model)
+    return installed
+
+
+def fetch_model(url, model):
+    """Download a model and install it. Returns the status message to show the user."""
+    folder = tempfile.mkdtemp(prefix="asuka_dl_")
+    try:
+        path = _download_source(url, model, folder)
+        if install_downloaded(path, model):
+            return i18n("Model downloaded successfully.")
+        return i18n("No model file was found in the archive.")
+    except Exception:
+        logger.exception("Model download failed for %s", url)
+        return i18n("Download failed. Check the console for details.")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def download_from_url(url, model_name):
+    url = (url or "").strip()
+    if not url:
+        return i18n("URL cannot be empty."), weights_update()
+
+    model = sanitize_model_name(model_name or model_name_from_url(url))
+    if not model:
+        return i18n("Please name your model, for example: My-Model"), weights_update()
+
+    logger.info("Downloading model '%s' from %s", model, url)
+    url = url.replace("/blob/main/", "/resolve/main/")
+    return fetch_model(url, model), weights_update()
+
+
+# ----------------------------------------------------------------------------
+# Model and audio handling
+# ----------------------------------------------------------------------------
+
+def import_from_catalog(catalog, name):
+    url = catalog.get(name or "")
+    if not url:
+        return i18n("Unknown model selected."), weights_update()
+    return download_from_url(url, name)
+
+
+def load_model(model_name, index_name):
+    logs = show_available(LOGS_DIR)
+    stem = os.path.splitext(model_name or "")[0]
+    if stem and stem in logs:
+        index_value = stem
     else:
-        warn("Sorry, I couldn't find your .index file.")
-        print("Did not find a matching .index file")
-        index_files = [f'logs/{model_picker}/fake_index.index']
+        index_value = index_name
+        warn(i18n("Could not find a matching index file."))
+    try:
+        vc.get_vc(model_name, 0, 0)
+    except Exception:
+        logger.exception("Failed to load model %s", model_name)
+    return {"choices": logs, "value": index_value, "__type__": "update"}
+
+
+def find_index_file(index_name):
+    """Return the first .index file inside logs/<index_name>, or "" when there is none."""
+    if not index_name:
+        return ""
+    matches = sorted(glob.glob(os.path.join(LOGS_DIR, index_name, "*.index")))
+    return matches[0] if matches else ""
+
+
+def convert(audio_name, model_name, index_name, index_rate, pitch, method):
+    no_audio_update = {"choices": show_available(AUDIO_DIR), "__type__": "update"}
+
+    if not model_name:
+        warn(i18n("Please select a voice model first."))
+        return no_audio_update, None, i18n("Please select a voice model first.")
+    if not audio_name:
+        warn(i18n("Please select an audio file first."))
+        return no_audio_update, None, i18n("Please select an audio file first.")
+
+    warn(i18n("Your audio is being converted. Please wait."))
+
+    index_path = find_index_file(index_name)
+    if not index_path:
+        warn(i18n("Could not find a matching index file."))
+
+    output_name = f"cli_output_{datetime.now():%Y%m%d%H%M%S}.wav"
+    output_path = os.path.join(AUDIO_DIR, output_name)
     device = "cuda" if torch.cuda.is_available() else "cpu"
+
     command = [
-        "python",
-        os.path.join("rvc", "tools", "cmd", "infer_cli.py"),
-        "--f0up_key", str(pitch),
-        "--input_path", f"audios/{audio_picker}",
-        "--index_path", index_files[0],
+        sys.executable,  # use the same interpreter (and virtualenv) as this app
+        INFER_CLI,
+        "--f0up_key", str(int(pitch)),
+        "--input_path", os.path.join(AUDIO_DIR, audio_name),
+        "--index_path", index_path,
         "--f0method", method,
-        "--opt_path", f"audios/cli_output_{now}.wav",
-        "--model_name", f"{model_picker}",
+        "--opt_path", output_path,
+        "--model_name", model_name,
         "--index_rate", str(float(index_rate)),
         "--device", device,
         "--filter_radius", "3",
         "--resample_sr", "0",
         "--rms_mix_rate", "0.0",
-        "--protect", "0"
+        "--protect", "0",
     ]
 
-    try:
-        process = subprocess.run(command, check=True)
-        print("Script executed successfully.")
-        return {"choices":show_available("audios"),"__type__":"update","value":f"cli_output_{now}.wav"},f"audios/cli_output_{now}.wav"
-    except subprocess.CalledProcessError as e:
-        print(f"Error: {e}")
-        return {"choices":show_available("audios"),"__type__":"update"}, None
+    result = subprocess.run(command, cwd=ROOT_DIR, capture_output=True, text=True)
+    if result.returncode != 0 or not os.path.exists(output_path):
+        logger.error("Conversion failed:\n%s", result.stderr[-3000:])
+        warn(i18n("Conversion failed. Check the console for details."))
+        return no_audio_update, None, i18n("Conversion failed. Check the console for details.")
 
-assets_folder = "assets"
-if not os.path.exists(assets_folder):
-    os.makedirs(assets_folder)
-files = {
-    "rmvpe/rmvpe.pt":"https://huggingface.co/Rejekts/project/resolve/main/rmvpe.pt",
-    "hubert/hubert_base.pt":"https://huggingface.co/Rejekts/project/resolve/main/hubert_base.pt",
-    "pretrained_v2/D40k.pth":"https://huggingface.co/Rejekts/project/resolve/main/D40k.pth",
-    "pretrained_v2/G40k.pth":"https://huggingface.co/Rejekts/project/resolve/main/G40k.pth",
-    "pretrained_v2/f0D40k.pth":"https://huggingface.co/Rejekts/project/resolve/main/f0D40k.pth",
-    "pretrained_v2/f0G40k.pth":"https://huggingface.co/Rejekts/project/resolve/main/f0G40k.pth"
-}
-for file, link in files.items():
-    file_path = os.path.join(assets_folder, file)
-    if not os.path.exists(file_path):
-        try:
-            subprocess.run(['wget', link, '-O', file_path], check=True)
-        except subprocess.CalledProcessError as e:
-            print(f"Error downloading {file}: {e}")
+    logger.info("Conversion finished: %s", output_path)
+    return (
+        {"choices": show_available(AUDIO_DIR), "__type__": "update", "value": output_name},
+        output_path,
+        i18n("Conversion finished."),
+    )
 
-def download_from_url(url, model):
-    if model =='':
-        try:
-            model = url.split('/')[-1].split('?')[0]
-        except:
-            return "You need to name your model. For example: My-Model", {"choices":show_available("assets/weights"),"__type__":"update"}
-    url=url.replace('/blob/main/','/resolve/main/')
-    model=model.replace('.pth','').replace('.index','').replace('.zip','')
-    print(f"Model name: {model}")
-    if url == '':
-        return "URL cannot be left empty.", {"choices":show_available("assets/weights"),"__type__":"update"}
-    url = url.strip()
-    zip_dirs = ["zips", "unzips"]
-    for directory in zip_dirs:
-        if os.path.exists(directory):
-            shutil.rmtree(directory)
-    os.makedirs("zips", exist_ok=True)
-    os.makedirs("unzips", exist_ok=True)
-    zipfile = model + '.zip'
-    zipfile_path = './zips/' + zipfile
-    try:
-        if url.endswith('.pth'):
-            subprocess.run(["wget", url, "-O", f'./assets/weights/{model}.pth'])
-            return f"Sucessfully downloaded as {model}.pth", {"choices":show_available("assets/weights"),"__type__":"update"}
-        elif url.endswith('.index'):
-            if not os.path.exists(f'./logs/{model}'): os.makedirs(f'./logs/{model}')
-            subprocess.run(["wget", url, "-O", f'./logs/{model}/added_{model}.index'])
-            return f"Successfully downloaded as added_{model}.index", {"choices":show_available("assets/weights"),"__type__":"update"}
-        if "drive.google.com" in url:
-            subprocess.run(["gdown", url, "--fuzzy", "-O", zipfile_path])
-        elif "mega.nz" in url:
-            if Mega is None:
-                raise RuntimeError("Install mega.py to download from mega.nz links")
-            m = Mega()
-            m.download_url(url, './zips')
-        else:
-            subprocess.run(["wget", url, "-O", zipfile_path])
-        for filename in os.listdir("./zips"):
-            if filename.endswith(".zip"):
-                zipfile_path = os.path.join("./zips/",filename)
-                shutil.unpack_archive(zipfile_path, "./unzips", 'zip')
-                for root, dirs, files in os.walk('./unzips'):
-                    for file in files:
-                        file_path = os.path.join(root, file)
-                        if file.endswith(".index"):
-                            os.mkdir(f'./logs/{model}')
-                            shutil.copy2(file_path,f'./logs/{model}')
-                        elif "G_" not in file and "D_" not in file and file.endswith(".pth"):
-                            shutil.copy(file_path,f'./assets/weights/{model}.pth')
-            elif filename.endswith(".pth"):
-                shutil.copy2(os.path.join("./zips/",filename),f'./assets/weights/{model}.pth')
-            elif filename.endswith(".index"):
-                os.mkdir(f'./logs/{model}')
-                shutil.copy2(os.path.join("./zips/",filename),f'./logs/{model}/')
-            else:
-                return "No zipfile found.", {"choices":show_available("assets/weights"),"__type__":"update"}
-        shutil.rmtree("zips")
-        shutil.rmtree("unzips")
-        return "Success.", {"choices":show_available("assets/weights"),"__type__":"update"}
-    except:
-        return "There's been an error.", {"choices":show_available("assets/weights"),"__type__":"update"}
 
-def import_from_name(model):
-    try:
-        url = models[f'{model}']
-    except:
-        return "", {"__type__":"update"}
-    url=url.replace('/blob/main/','/resolve/main/')
-    print(f"Model name: {model}")
-    if url == '':
-        return "", {"__type__":"update"}
-    url = url.strip()
-    zip_dirs = ["zips", "unzips"]
-    for directory in zip_dirs:
-        if os.path.exists(directory):
-            shutil.rmtree(directory)
-    os.makedirs("zips", exist_ok=True)
-    os.makedirs("unzips", exist_ok=True)
-    zipfile = model + '.zip'
-    zipfile_path = './zips/' + zipfile
-    try:
-        if url.endswith('.pth'):
-            subprocess.run(["wget", url, "-O", f'./assets/weights/{model}.pth'])
-            return f"", {"choices":show_available("assets/weights"),"__type__":"update","value":f"{model}.pth"}
-        if "drive.google.com" in url:
-            subprocess.run(["gdown", url, "--fuzzy", "-O", zipfile_path])
-        elif "mega.nz" in url:
-            if Mega is None:
-                raise RuntimeError("Install mega.py to download from mega.nz links")
-            m = Mega()
-            m.download_url(url, './zips')
-        else:
-            subprocess.run(["wget", url, "-O", zipfile_path])
-        for filename in os.listdir("./zips"):
-            if filename.endswith(".zip"):
-                zipfile_path = os.path.join("./zips/",filename)
-                shutil.unpack_archive(zipfile_path, "./unzips", 'zip')
-                for root, dirs, files in os.walk('./unzips'):
-                    for file in files:
-                        file_path = os.path.join(root, file)
-                        if file.endswith(".index"):
-                            os.mkdir(f'./logs/{model}')
-                            shutil.copy2(file_path,f'./logs/{model}')
-                        elif "G_" not in file and "D_" not in file and file.endswith(".pth"):
-                            shutil.copy(file_path,f'./assets/weights/{model}.pth')
-            elif filename.endswith(".pth"):
-                shutil.copy2(os.path.join("./zips/",filename),f'./assets/weights/{model}.pth')
-            elif filename.endswith(".index"):
-                os.mkdir(f'./logs/{model}')
-                shutil.copy2(os.path.join("./zips/",filename),f'./logs/{model}/')
-            else:
-                return "", {"__type__":"update"}
-        shutil.rmtree("zips")
-        shutil.rmtree("unzips")
-        return "", {"choices":show_available("assets/weights"),"__type__":"update","value":f"{model}.pth"}
-    except:
-        return "", {"__type__":"update"}
+def stereo(audio, delay_ms=0.6):
+    """Turn a mono result into a stereo preview by delaying the left channel slightly."""
+    if audio is None:
+        return None
+    sample_rate, samples = audio
+    samples = np.asarray(samples)
+    if samples.ndim != 1:
+        return audio  # already multi-channel
 
-def show_available(filepath,format=None):
-    if format:
-        print(f"Format: {format}")
-        files = []
-        for file in os.listdir(filepath):
-            if file.endswith(format):
-                print(f"Matches format: {file}")
-                files.append(file)
-            else:
-                print(f"Does not match format: {file}")
-        print(f"Matches: {files}")
-        if len(files) < 1:
-            return ['']
-        return files
-    if len(os.listdir(filepath)) < 1:
-        return ['']
-    return os.listdir(filepath)
-  
-def upload_file(file):
-    audio_formats = ['.wav', '.mp3', '.ogg', '.flac', '.aac']
-    print(file)
-    try:
-        _, ext = os.path.splitext(file.name)
-        filename = os.path.basename(file.name)
-        file_path = file.name
-    except AttributeError:
-        _, ext = os.path.splitext(file)
-        filename = os.path.basename(file)
-        file_path = file
-    if ext.lower() in audio_formats:
-        if os.path.exists(f'audios/{filename}'): 
-            os.remove(f'audios/{filename}')
-        shutil.move(file_path,'audios')
+    if np.issubdtype(samples.dtype, np.floating):
+        samples = (np.clip(samples, -1.0, 1.0) * 32767).astype(np.int16)
     else:
-        warn('File incompatible')
-    return {"choices":show_available('audios'),"__type__": "update","value":filename}
+        samples = samples.astype(np.int16)
+
+    delay = int(sample_rate * (delay_ms / 1000.0))
+    left = np.zeros_like(samples)
+    if delay == 0:
+        left[:] = samples
+    elif delay < len(samples):
+        left[delay:] = samples[:-delay]
+    return sample_rate, np.column_stack((left, samples))
+
+
+def upload_file(file):
+    path = getattr(file, "name", file)
+    if not path:
+        return {"choices": show_available(AUDIO_DIR), "__type__": "update"}
+
+    filename = os.path.basename(path)
+    if os.path.splitext(filename)[1].lower() not in AUDIO_EXTENSIONS:
+        warn(i18n("Unsupported audio format."))
+        return {"choices": show_available(AUDIO_DIR), "__type__": "update"}
+
+    os.makedirs(AUDIO_DIR, exist_ok=True)
+    shutil.copy2(path, os.path.join(AUDIO_DIR, filename))
+    return {"choices": show_available(AUDIO_DIR), "__type__": "update", "value": filename}
+
 
 def refresh():
-    return {"choices":show_available("audios"),"__type__": "update"},{"choices":show_available("assets/weights",".pth"),"__type__": "update"},{"choices":show_available("logs"),"__type__": "update"}
+    return (
+        {"choices": show_available(AUDIO_DIR), "__type__": "update"},
+        {"choices": show_available(WEIGHTS_DIR, ".pth"), "__type__": "update"},
+        {"choices": show_available(LOGS_DIR), "__type__": "update"},
+    )
+
 
 def update_audio_player(choice):
-    return os.path.join("audios",choice)
+    return os.path.join(AUDIO_DIR, choice) if choice else None
 
-with gr.Blocks() as app:
-    with gr.Row():
-        with gr.Column():
-            gr.Markdown("# AsukaRVC PlayGround 🎮")
 
-    with gr.Row():
-        with gr.Column():
+# ----------------------------------------------------------------------------
+# UI
+# ----------------------------------------------------------------------------
+
+def build_ui(catalog):
+    with gr.Blocks(title="AsukaRVC PlayGround") as app:
+        gr.Markdown(f"# {i18n('AsukaRVC PlayGround')} 🎮")
+
+        with gr.Row():
+            with gr.Column():
+                with gr.Tabs():
+                    with gr.TabItem(i18n("1. Choose a voice model")):
+                        model_picker = gr.Dropdown(
+                            label=i18n("Model:"),
+                            choices=show_available(WEIGHTS_DIR, ".pth"),
+                            value=show_available(WEIGHTS_DIR, ".pth")[0],
+                            interactive=True,
+                            allow_custom_value=True,
+                        )
+                        index_picker = gr.Dropdown(
+                            label=i18n("Index:"),
+                            choices=show_available(LOGS_DIR),
+                            value=show_available(LOGS_DIR)[0],
+                            interactive=True,
+                            allow_custom_value=True,
+                        )
+                        model_picker.change(
+                            fn=load_model,
+                            inputs=[model_picker, index_picker],
+                            outputs=[index_picker],
+                        )
+
+                    with gr.TabItem(i18n("Or download a model here")):
+                        url = gr.Textbox(
+                            label=i18n("Paste the URL here:"),
+                            value="",
+                            placeholder=i18n("(i.e. https://huggingface.co/repo/model/resolve/main/model.zip)"),
+                        )
+                        model_rename = gr.Textbox(
+                            label=i18n("Name your model:"), placeholder="My-Model", value=""
+                        )
+                        download_button = gr.Button(i18n("Download"))
+                        selected_import = gr.Dropdown(
+                            choices=list(catalog.keys()),
+                            label=i18n("OR search models (quality unknown)"),
+                        )
+                        import_model = gr.Button(i18n("Download"))
+
+                    with gr.TabItem(i18n("Advanced")):
+                        index_rate = gr.Slider(
+                            label=i18n("Index Rate"), minimum=0, maximum=1, value=0.66, step=0.01
+                        )
+                        pitch = gr.Slider(
+                            label=i18n("Pitch (-12 lowers an octave, 0 keeps the original pitch, 12 raises an octave):"),
+                            minimum=-12, maximum=12, step=1, value=0, interactive=True,
+                        )
+                        method = gr.Dropdown(
+                            label=i18n("Method:"), choices=["rmvpe", "pm"], value="rmvpe"
+                        )
+
+        with gr.Row():
+            with gr.Column():
+                with gr.Tabs():
+                    with gr.TabItem(i18n("2. Choose an audio file")):
+                        recorder = gr.Microphone(label=i18n("Record audio here..."), type="filepath")
+                        audio_picker = gr.Dropdown(
+                            label="", choices=show_available(AUDIO_DIR), value="", interactive=True
+                        )
+                        recorder.stop_recording(upload_file, inputs=[recorder], outputs=[audio_picker])
+
+                    with gr.TabItem(i18n("Or upload a new file here")):
+                        dropbox = gr.File(
+                            label=i18n("Drop an audio file here."),
+                            file_types=list(AUDIO_EXTENSIONS),
+                            type="filepath",
+                        )
+                        dropbox.upload(fn=upload_file, inputs=[dropbox], outputs=[audio_picker])
+
+            with gr.Column(scale=0):
+                audio_refresher = gr.Button(i18n("Refresh"))
+                convert_button = gr.Button(i18n("Convert"), variant="primary")
+
+        with gr.Row():
+            status = gr.Textbox(label=i18n("Status"), value="", interactive=False)
+
+        with gr.Row():
             with gr.Tabs():
-                with gr.TabItem("1.Choose a voice model:"):
-                    model_picker = gr.Dropdown(label="Model: ",choices=show_available('assets/weights','.pth'),value=show_available('assets/weights','.pth')[0],interactive=True,allow_custom_value=True)
-                    index_picker = gr.Dropdown(label="Index:",interactive=True,choices=show_available('logs'),value=show_available('logs')[0],allow_custom_value=True)
-                    model_picker.change(fn=load_model,inputs=[model_picker,index_picker],outputs=[index_picker])
-                with gr.TabItem("(Or download a model here)"):
-                    with gr.Row():
-                        url = gr.Textbox(label="Paste the URL here:",value="",placeholder="(i.e. https://huggingface.co/repo/model/resolve/main/model.zip)")
-                    with gr.Row():
-                        with gr.Column():
-                            model_rename = gr.Textbox(placeholder="My-Model", label="Name your model:",value="")
-                        with gr.Column():
-                            download_button = gr.Button("Download")
-                            download_button.click(fn=download_from_url,inputs=[url,model_rename],outputs=[url,model_picker])
-                    with gr.Row():
-                        selected_import = gr.Dropdown(choices=list(models.keys()),label="OR Search Models (Quality UNKNOWN)",scale=5)
-                        import_model = gr.Button("Download")
-                        import_model.click(fn=import_from_name,inputs=[selected_import],outputs=[selected_import,model_picker])
-                with gr.TabItem("Advanced"):
-                    index_rate = gr.Slider(label='Index Rate: ',minimum=0,maximum=1,value=0.66,step=0.01)
-                    pitch = gr.Slider(label='Pitch (-12 lowers it an octave, 0 keeps the original pitch, 12 lifts it an octave): ',minimum =-12, maximum=12, step=1, value=0, interactive=True)
-                    method = gr.Dropdown(label="Method:",choices=["rmvpe","pm"],value="rmvpe")
-        
-    with gr.Row():
-        with gr.Tabs():
-            with gr.TabItem("2.Choose an audio file:"):
-                recorder = gr.Microphone(label="Record audio here...",type='filepath')
-                audio_picker = gr.Dropdown(label="",choices=show_available('audios'),value='',interactive=True)
-                try:
-                    recorder.stop_recording(upload_file, inputs=[recorder],outputs=[audio_picker])
-                except:
-                    recorder.upload(upload_file, inputs=[recorder],outputs=[audio_picker])
-            with gr.TabItem("(Or upload a new file here)"):
-                try:
-                    dropbox = gr.File(label="Drop an audio here.",file_types=['.wav', '.mp3', '.ogg', '.flac', '.aac'], type="filepath")
-                except:#Version Compatibiliy
-                    dropbox = gr.File(label="Drop an audio here.",file_types=['.wav', '.mp3', '.ogg', '.flac', '.aac'], type="file")
-                dropbox.upload(fn=upload_file, inputs=[dropbox],outputs=[audio_picker])
-        audio_refresher = gr.Button("Refresh")
-        audio_refresher.click(fn=refresh,inputs=[],outputs=[audio_picker,model_picker,index_picker])
-        convert_button = gr.Button("Convert")
-    with gr.Row():
-        with gr.Tabs():
-            with gr.TabItem("Original"):
-                audio_player = gr.Audio(interactive=False)
-                inputs = [audio_picker,model_picker,index_picker,index_rate,pitch,method]
-                audio_picker.change(fn=update_audio_player, inputs=[audio_picker],outputs=[audio_player])
-                convert_button.click(convert, inputs=inputs,outputs=[audio_picker,audio_player])
-            with gr.TabItem("Stereo"):
-                stereo_player = gr.Audio(interactive=False)
-                audio_player.change(fn=stereo, inputs=[audio_player],outputs=[stereo_player])
+                with gr.TabItem(i18n("Original")):
+                    audio_player = gr.Audio(interactive=False)  # numpy input so stereo() gets (sr, samples)
+                    audio_picker.change(fn=update_audio_player, inputs=[audio_picker], outputs=[audio_player])
+                with gr.TabItem(i18n("Stereo")):
+                    stereo_player = gr.Audio(interactive=False)
+                    audio_player.change(fn=stereo, inputs=[audio_player], outputs=[stereo_player])
 
-app.queue(max_size=20).launch(debug=True,allowed_paths=["kofi_button.png"])
+        # Event wiring
+        download_button.click(
+            fn=download_from_url,
+            inputs=[url, model_rename],
+            outputs=[status, model_picker],
+        )
+        import_model.click(
+            fn=lambda name: import_from_catalog(catalog, name),
+            inputs=[selected_import],
+            outputs=[status, model_picker],
+        )
+        audio_refresher.click(fn=refresh, inputs=[], outputs=[audio_picker, model_picker, index_picker])
+        convert_button.click(
+            fn=convert,
+            inputs=[audio_picker, model_picker, index_picker, index_rate, pitch, method],
+            outputs=[audio_picker, audio_player, status],
+        )
+
+    return app
+
+
+def main():
+    global vc
+    os.makedirs(AUDIO_DIR, exist_ok=True)
+    ensure_default_assets()
+
+    config = Config()
+    vc = VC(config)
+
+    catalog = load_model_catalog()
+    app = build_ui(catalog)
+    app.queue(max_size=20).launch(debug=True, allowed_paths=[AUDIO_DIR])
+
+
+if __name__ == "__main__":
+    main()

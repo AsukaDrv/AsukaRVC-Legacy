@@ -264,9 +264,8 @@ def update_audio_player(choice):
 with gr.Blocks() as app:
     with gr.Row():
         with gr.Column():
-            gr.Markdown("# RVC PlayGround 🎮")
-        with gr.Column():
-            gr.HTML("<a href='https://ko-fi.com/rejekts' target='_blank'><img src='file/kofi_button.png' alt='🤝 Support Me'></a>")
+            gr.Markdown("# AsukaRVC PlayGround 🎮")
+
     with gr.Row():
         with gr.Column():
             with gr.Tabs():

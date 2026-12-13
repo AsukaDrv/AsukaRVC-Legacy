@@ -385,7 +385,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                 with gr.Column():
                     f0method8 = gr.Radio(
                         label="F0 extraction method",
-                        choices=["pm", "harvest", "dio", "rmvpe", "rmvpe_gpu"],
+                        choices=["rmvpe", "rmvpe_gpu"],
                         value="rmvpe_gpu",
                         interactive=True,
                     )
@@ -560,6 +560,10 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                             info3,
                             api_name="train_start_all",
                         )
+
+    # Training and preprocessing handlers are generators (they yield progress),
+    # which Gradio only runs through the event queue.
+    app.queue(concurrency_count=4, max_size=32)
 
     if config.iscolab:
         app.launch(share=True, allowed_paths=[os.getcwd()])

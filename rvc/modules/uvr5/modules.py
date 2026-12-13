@@ -51,6 +51,7 @@ def uvr(model_name, inp_root, save_root_vocal, paths, save_root_ins, agg, format
     from audio_separator.separator import Separator
 
     model_dir = os.getenv("weight_uvr5_root", DEFAULT_UVR5_DIR)
+    os.makedirs(model_dir, exist_ok=True)
     if not model_name:
         return "Please select a separation model."
     inputs = _collect_inputs(inp_root, paths)
@@ -67,7 +68,11 @@ def uvr(model_name, inp_root, save_root_vocal, paths, save_root_ins, agg, format
         output_format=output_format.upper(),
         vr_params={"aggression": int(agg)},
     )
-    separator.load_model(model_filename=model_name)
+    try:
+        separator.load_model(model_filename=model_name)
+    except Exception as error:
+        logger.exception("Could not load separation model %s", model_name)
+        return f"Could not load model {model_name}: {error}. Pick a model from the list or download it first."
 
     done, failed = 0, []
     for audio_path in inputs:

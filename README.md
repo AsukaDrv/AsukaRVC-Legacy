@@ -147,6 +147,12 @@ python demo.py
 python playground.py
 ```
 
+### Vocal separation models
+
+The **Vocal Separation** tab lists every model from the audio-separator model list (MDX, VR, Demucs and MDXC/Roformer). Pick one from the dropdown, or type a file name to use a model that is not in the list. Use **Download model** to fetch a model in advance. Otherwise it downloads the first time you separate with it.
+
+The **Leaderboard** tab shows the SDR scores (higher is better) for each model. You can filter by type, search by name, click a row to select it, and download it. The model list is cached in `assets/uvr5_weights/model_catalog.json` for 24 hours. When you are offline, the last cached list is used.
+
 ### Command-line inference
 
 ```bash

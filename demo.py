@@ -2,6 +2,7 @@ from original import *
 import shutil, glob, os, logging
 from easyfuncs import download_from_url, CachedModels
 from rvc.modules.uvr5.modules import uvr, list_uvr5_models
+from rvc.modules.uvr5 import catalog as uvr_catalog
 def configure_logging_libs(debug=False):
     modules = [
       "numba",
@@ -200,22 +201,27 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                     fn=lambda model: download_from_url(model_library.models[model],model),
                 )
         with gr.TabItem("Vocal Separation"):
+            uvr_entries = uvr_catalog.fetch_catalog()
             with gr.Row():
                 uvr_model = gr.Dropdown(
-                    label="Separation model",
-                    choices=list_uvr5_models(),
-                    value=(list_uvr5_models() or [None])[0],
+                    label="Separation model (pick from the list, or type a file name)",
+                    choices=uvr_catalog.dropdown_choices(uvr_entries),
+                    value=uvr_catalog.default_model(uvr_entries),
                     interactive=True,
+                    allow_custom_value=True,
+                    scale=4,
                 )
-                uvr_format = gr.Dropdown(
-                    label="Output format",
-                    choices=["wav", "flac", "mp3", "m4a"],
-                    value="wav",
-                    interactive=True,
-                )
-                uvr_agg = gr.Slider(
-                    minimum=0, maximum=20, step=1, value=10, label="Aggressiveness"
-                )
+                uvr_download = gr.Button("Download model", scale=1)
+                uvr_refresh = gr.Button("Refresh list", scale=1)
+            uvr_format = gr.Dropdown(
+                label="Output format",
+                choices=["wav", "flac", "mp3", "m4a"],
+                value="wav",
+                interactive=True,
+            )
+            uvr_agg = gr.Slider(
+                minimum=0, maximum=20, step=1, value=10, label="Aggressiveness (VR models only)"
+            )
             with gr.Row():
                 uvr_input_dir = gr.Textbox(label="Input folder", value="audios")
                 uvr_upload = gr.File(label="Or upload tracks", file_count="multiple")
@@ -229,12 +235,84 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                 uploaded = [f.name if hasattr(f, "name") else f for f in (uploads or [])]
                 return uvr(model, in_dir, vocal_dir, uploaded, ins_dir, agg, fmt)
 
+            def model_choices_update(message, selected=None):
+                entries = uvr_catalog.fetch_catalog()
+                update = gr.update(choices=uvr_catalog.dropdown_choices(entries))
+                if selected is not None:
+                    update = gr.update(choices=uvr_catalog.dropdown_choices(entries), value=selected)
+                return message, update
+
+            def refresh_list():
+                entries = uvr_catalog.fetch_catalog(refresh=True)
+                return gr.update(choices=uvr_catalog.dropdown_choices(entries))
+
+            def download_selected(model):
+                message = uvr_catalog.download_model(model)
+                return model_choices_update(message, selected=model)
+
             uvr_button.click(
                 run_uvr,
                 [uvr_model, uvr_format, uvr_agg, uvr_input_dir, uvr_upload, uvr_vocal_dir, uvr_ins_dir],
                 uvr_info,
                 api_name="vocal_separation",
             )
+            uvr_download.click(download_selected, [uvr_model], [uvr_info, uvr_model])
+            uvr_refresh.click(refresh_list, [], [uvr_model])
+
+        with gr.TabItem("Leaderboard"):
+            gr.Markdown(
+                "Scores are SDR (dB, higher is better) from the audio-separator model list. "
+                "Mean SDR is the average over the model's stems. Click a row to select the model."
+            )
+            lb_entries = uvr_catalog.fetch_catalog()
+            lb_types = ["All"] + sorted({e["type"] for e in lb_entries})
+            with gr.Row():
+                lb_type = gr.Dropdown(label="Type", choices=lb_types, value="All", interactive=True, scale=1)
+                lb_search = gr.Textbox(label="Search", placeholder="e.g. karaoke, roformer, 4_HP", scale=3)
+                lb_refresh = gr.Button("Refresh list", scale=1)
+            lb_rows = uvr_catalog.leaderboard_rows(lb_entries)
+            lb_table = gr.Dataframe(
+                headers=uvr_catalog.LEADERBOARD_HEADERS,
+                value=lb_rows,
+                interactive=False,
+            )
+            lb_rows_state = gr.State(lb_rows)
+            with gr.Row():
+                lb_pick = gr.Textbox(label="Selected model file", interactive=False, scale=3)
+                lb_get = gr.Button("Download selected", variant="primary", scale=1)
+            lb_status = gr.Textbox(label="Status", interactive=False)
+
+            def filter_leaderboard(model_type, search):
+                entries = uvr_catalog.fetch_catalog()
+                rows = uvr_catalog.leaderboard_rows(entries, model_type=model_type, search=search)
+                return gr.update(value=rows), rows
+
+            def select_row(rows, evt: gr.SelectData):
+                index = evt.index[0] if isinstance(evt.index, (list, tuple)) else evt.index
+                if rows and 0 <= index < len(rows):
+                    return rows[index][1]
+                return ""
+
+            def download_from_leaderboard(filename):
+                message = uvr_catalog.download_model(filename)
+                entries = uvr_catalog.fetch_catalog()
+                rows = uvr_catalog.leaderboard_rows(entries)
+                return message, gr.update(value=rows), rows, gr.update(choices=uvr_catalog.dropdown_choices(entries), value=filename)
+
+            def refresh_leaderboard():
+                entries = uvr_catalog.fetch_catalog(refresh=True)
+                rows = uvr_catalog.leaderboard_rows(entries)
+                return gr.update(value=rows), rows
+
+            lb_type.change(filter_leaderboard, [lb_type, lb_search], [lb_table, lb_rows_state])
+            lb_search.change(filter_leaderboard, [lb_type, lb_search], [lb_table, lb_rows_state])
+            lb_table.select(select_row, [lb_rows_state], [lb_pick])
+            lb_get.click(
+                download_from_leaderboard,
+                [lb_pick],
+                [lb_status, lb_table, lb_rows_state, uvr_model],
+            )
+            lb_refresh.click(refresh_leaderboard, [], [lb_table, lb_rows_state])
 
         with gr.TabItem("Train"):
             with gr.Row():

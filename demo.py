@@ -204,8 +204,8 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
             uvr_entries = uvr_catalog.fetch_catalog()
             with gr.Row():
                 uvr_model = gr.Dropdown(
-                    label="Separation model (pick from the list, or type a file name)",
-                    choices=uvr_catalog.dropdown_choices(uvr_entries),
+                    label="Separation model",
+                    choices=uvr_catalog.model_choices(uvr_entries),
                     value=uvr_catalog.default_model(uvr_entries),
                     interactive=True,
                     allow_custom_value=True,
@@ -213,6 +213,9 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                 )
                 uvr_download = gr.Button("Download model", scale=1)
                 uvr_refresh = gr.Button("Refresh list", scale=1)
+            uvr_details = gr.Markdown(
+                uvr_catalog.describe_model(uvr_catalog.default_model(uvr_entries), uvr_entries)
+            )
             uvr_format = gr.Dropdown(
                 label="Output format",
                 choices=["wav", "flac", "mp3", "m4a"],
@@ -237,14 +240,19 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
 
             def model_choices_update(message, selected=None):
                 entries = uvr_catalog.fetch_catalog()
-                update = gr.update(choices=uvr_catalog.dropdown_choices(entries))
+                selected = uvr_catalog.normalize_model_name(selected) if selected is not None else None
+                update = gr.update(choices=uvr_catalog.model_choices(entries))
                 if selected is not None:
-                    update = gr.update(choices=uvr_catalog.dropdown_choices(entries), value=selected)
-                return message, update
+                    update = gr.update(choices=uvr_catalog.model_choices(entries), value=selected)
+                details = uvr_catalog.describe_model(selected, entries) if selected else gr.update()
+                return message, update, details
 
-            def refresh_list():
+            def refresh_list(current):
                 entries = uvr_catalog.fetch_catalog(refresh=True)
-                return gr.update(choices=uvr_catalog.dropdown_choices(entries))
+                return gr.update(choices=uvr_catalog.model_choices(entries)), uvr_catalog.describe_model(current, entries)
+
+            def show_details(model):
+                return uvr_catalog.describe_model(model, uvr_catalog.fetch_catalog())
 
             def download_selected(model):
                 message = uvr_catalog.download_model(model)
@@ -256,8 +264,9 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                 uvr_info,
                 api_name="vocal_separation",
             )
-            uvr_download.click(download_selected, [uvr_model], [uvr_info, uvr_model])
-            uvr_refresh.click(refresh_list, [], [uvr_model])
+            uvr_model.change(show_details, [uvr_model], [uvr_details])
+            uvr_download.click(download_selected, [uvr_model], [uvr_info, uvr_model, uvr_details])
+            uvr_refresh.click(refresh_list, [uvr_model], [uvr_model, uvr_details])
 
         with gr.TabItem("Leaderboard"):
             gr.Markdown(
@@ -297,7 +306,12 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                 message = uvr_catalog.download_model(filename)
                 entries = uvr_catalog.fetch_catalog()
                 rows = uvr_catalog.leaderboard_rows(entries)
-                return message, gr.update(value=rows), rows, gr.update(choices=uvr_catalog.dropdown_choices(entries), value=filename)
+                return (
+                    message,
+                    gr.update(value=rows),
+                    rows,
+                    gr.update(choices=uvr_catalog.model_choices(entries), value=filename),
+                )
 
             def refresh_leaderboard():
                 entries = uvr_catalog.fetch_catalog(refresh=True)

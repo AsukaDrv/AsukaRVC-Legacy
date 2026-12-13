@@ -50,6 +50,9 @@ def uvr(model_name, inp_root, save_root_vocal, paths, save_root_ins, agg, format
     """
     from audio_separator.separator import Separator
 
+    from rvc.modules.uvr5.catalog import normalize_model_name
+
+    model_name = normalize_model_name(model_name)
     model_dir = os.getenv("weight_uvr5_root", DEFAULT_UVR5_DIR)
     os.makedirs(model_dir, exist_ok=True)
     if not model_name:

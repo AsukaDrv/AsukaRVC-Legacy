@@ -7,6 +7,7 @@ with the last known list.
 
 import json
 import os
+import re
 import time
 
 from rvc.lib.logger import get_logger
@@ -121,20 +122,60 @@ def local_model_files(directory=None):
     )
 
 
-def dropdown_choices(entries, directory=None):
-    """(label, value) pairs for a Gradio dropdown: catalog models first, then local files."""
-    choices = []
-    catalog_files = set()
-    for entry in entries:
-        catalog_files.add(entry["filename"])
-        score = f"SDR {entry['mean_sdr']}" if entry["mean_sdr"] is not None else "no score"
-        status = "installed" if entry["installed"] else "download"
-        label = f"{entry['filename']}  ·  {entry['type']}  ·  {score}  ·  {status}"
-        choices.append((label, entry["filename"]))
-    for name in local_model_files(directory):
-        if name not in catalog_files:
-            choices.append((f"{name}  ·  local file", name))
-    return choices
+def normalize_model_name(value):
+    """Return a plain file name from whatever the UI sends.
+
+    Accepts a plain name, a (label, value) pair, or a label string such as
+    "name.onnx  ·  MDX  ·  SDR 10.1" from older dropdowns.
+    """
+    if isinstance(value, (list, tuple)):
+        value = value[-1] if value else ""
+    text = str(value or "").strip()
+    if text.startswith("(") and text.endswith(")") and "'" in text:
+        # a stringified pair, e.g. "('label', 'name.onnx')"
+        parts = re.findall(r"'([^']*)'", text)
+        if parts:
+            text = parts[-1].strip()
+    if "  ·  " in text:
+        text = text.split("  ·  ")[0].strip()
+    return text
+
+
+def model_choices(entries, directory=None):
+    """Plain file names for the dropdown: catalog models (best SDR first), then local-only files."""
+    names = [entry["filename"] for entry in entries]
+    catalog_names = set(names)
+    names += [name for name in local_model_files(directory) if name not in catalog_names]
+    return names
+
+
+def describe_model(value, entries, directory=None):
+    """Markdown details for the selected model, shown under the dropdown."""
+    directory = directory or model_dir()
+    name = normalize_model_name(value)
+    if not name:
+        return "Pick a model from the list, or type a model file name."
+
+    entry = next((e for e in entries if e["filename"] == name), None)
+    if entry is None:
+        if os.path.exists(os.path.join(directory, name)):
+            return f"**{name}**  \nLocal model file. It is not in the audio-separator list, so it has no SDR score."
+        return (
+            f"**{name}**  \nNot in the audio-separator list and not in the model folder. "
+            "Check the file name, or pick a model from the list."
+        )
+
+    score = f"{entry['mean_sdr']}" if entry["mean_sdr"] is not None else "no score"
+    stems = ", ".join(f"{stem} {value}" for stem, value in entry["sdr"].items()) or "no per-stem scores"
+    status = (
+        "Installed."
+        if entry["installed"]
+        else "Not downloaded yet. It downloads automatically when you separate, or use **Download model**."
+    )
+    return (
+        f"**{entry['name']}**  \n`{entry['filename']}`  \n"
+        f"Type: {entry['type']} · Mean SDR: {score} · {stems}  \n{status}"
+    )
 
 
 def default_model(entries, directory=None):
@@ -153,6 +194,7 @@ def default_model(entries, directory=None):
 def download_model(filename, directory=None):
     """Download one model with audio-separator's own downloader. Returns a status message."""
     directory = directory or model_dir()
+    filename = normalize_model_name(filename)
     if not filename:
         return "Please select a model first."
     separator = _separator(directory)

@@ -95,7 +95,7 @@ assets/hubert/hubert_base.pt   # ContentVec / HuBERT feature extractor
 assets/rmvpe/rmvpe.pt          # RMVPE pitch extractor
 ```
 
-Generator and discriminator pretrained weights go in `assets/pretrained/` (v1) and `assets/pretrained_v2/` (v2).
+The same command also downloads the original RVC v2 pretrained generators and discriminators (`D`/`G`/`f0D`/`f0G` for 32k, 40k and 48k) into `assets/pretrained_v2/`, from [R-Kentaren/Ultimate-RVC-Models](https://huggingface.co/buckets/R-Kentaren/Ultimate-RVC-Models/tree/pretrained_v2). Each file is checked against the SHA-256 in `.env`. A file that does not match is removed and reported. To use a mirror, set `RVC_PRETRAINED_BASE_URL` to its base URL.
 
 ## Logging and progress
 

@@ -12,7 +12,7 @@ import faiss
 import librosa
 import numpy as np
 import parselmouth
-import pyworld
+from rvc.lib import pitch as f0lib
 import torch
 import torch.nn.functional as F
 import torchcrepe
@@ -29,14 +29,14 @@ input_audio_path2wav = {}
 @lru_cache
 def cache_harvest_f0(input_audio_path, fs, f0max, f0min, frame_period):
     audio = input_audio_path2wav[input_audio_path]
-    f0, t = pyworld.harvest(
+    f0, t = f0lib.harvest(
         audio,
         fs=fs,
         f0_ceil=f0max,
         f0_floor=f0min,
         frame_period=frame_period,
     )
-    f0 = pyworld.stonemask(audio, f0, t, fs)
+    f0 = f0lib.stonemask(audio, f0, t, fs)
     return f0
 
 

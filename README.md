@@ -4,14 +4,43 @@ AsukaRVC Legacy is a Retrieval-based Voice Conversion (RVC) project built on the
 
 ## Requirements
 
-- Python 3.13 or newer
-- A C/C++ compiler (pyworld is built from source on Python 3.13)
+- Python 3.13 (uv can install it for you)
 - ffmpeg available on your PATH
 - An NVIDIA GPU with CUDA is recommended for training. CPU inference works but is slow.
 
 `fairseq` and `PyAV` (`av`) are **not** required. The ContentVec feature extractor is implemented in pure PyTorch in `rvc/lib/contentvec.py` and loads the original HuBERT/ContentVec checkpoint directly.
 
 ## Installation
+
+We recommend [uv](https://docs.astral.sh/uv/). It installs the dependencies much faster than pip and can fetch Python 3.13 for you.
+
+### Quick install with uv
+
+Linux and macOS:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh   # only once, if uv is not installed
+./install.sh
+source .venv/bin/activate
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"   # only once
+install.bat
+.venv\Scripts\activate
+```
+
+### Manual install with uv
+
+```bash
+uv venv --python 3.13 .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+uv pip install -r requirements.txt
+```
+
+### Manual install with pip
 
 ```bash
 python3.13 -m venv .venv
@@ -140,6 +169,8 @@ Training can be started from the web UI. Each step (preprocessing, F0 extraction
 ## Notes on Python 3.13
 
 - Gradio is installed from the [sonic-coders/gradio3](https://github.com/sonic-coders/gradio3) fork. The playground UI builds on Python 3.13 with it.
+- faiss-cpu is pinned to `>=1.10.0`. Versions before 1.10 have no Python 3.13 wheels. pip and uv pick the newest build available for your platform.
+- pyworld is no longer used. Pitch methods `harvest` and `dio` now run on praat-parselmouth (`rvc/lib/pitch.py`). Models trained with the old pyworld features may give slightly different results.
 - The standard library `audioop` module was removed in Python 3.13. The `audioop-lts` package is installed automatically by `requirements.txt` to provide it for `pydub`.
 - Paths are built with `os.path.join` throughout, so the code runs the same on Windows, Linux and macOS.
 

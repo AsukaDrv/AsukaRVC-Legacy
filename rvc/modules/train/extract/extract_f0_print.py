@@ -9,7 +9,7 @@ sys.path.append(now_dir)
 import logging
 
 import numpy as np
-import pyworld
+from rvc.lib import pitch as f0lib
 
 from rvc.lib.audio import load_audio
 
@@ -64,23 +64,23 @@ class FeatureInput(object):
                     f0, [[pad_size, p_len - len(f0) - pad_size]], mode="constant"
                 )
         elif f0_method == "harvest":
-            f0, t = pyworld.harvest(
+            f0, t = f0lib.harvest(
                 x.astype(np.double),
                 fs=self.fs,
                 f0_ceil=self.f0_max,
                 f0_floor=self.f0_min,
                 frame_period=1000 * self.hop / self.fs,
             )
-            f0 = pyworld.stonemask(x.astype(np.double), f0, t, self.fs)
+            f0 = f0lib.stonemask(x.astype(np.double), f0, t, self.fs)
         elif f0_method == "dio":
-            f0, t = pyworld.dio(
+            f0, t = f0lib.dio(
                 x.astype(np.double),
                 fs=self.fs,
                 f0_ceil=self.f0_max,
                 f0_floor=self.f0_min,
                 frame_period=1000 * self.hop / self.fs,
             )
-            f0 = pyworld.stonemask(x.astype(np.double), f0, t, self.fs)
+            f0 = f0lib.stonemask(x.astype(np.double), f0, t, self.fs)
         elif f0_method == "rmvpe":
             if hasattr(self, "model_rmvpe") == False:
                 from rvc.lib.rmvpe import RMVPE

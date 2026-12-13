@@ -1,5 +1,5 @@
 import numpy as np
-import pyworld
+from rvc.lib import pitch as f0lib
 
 from rvc.lib.infer_pack.modules.F0Predictor.F0Predictor import F0Predictor
 
@@ -63,14 +63,14 @@ class DioF0Predictor(F0Predictor):
     def compute_f0(self, wav, p_len=None):
         if p_len is None:
             p_len = wav.shape[0] // self.hop_length
-        f0, t = pyworld.dio(
+        f0, t = f0lib.dio(
             wav.astype(np.double),
             fs=self.sampling_rate,
             f0_floor=self.f0_min,
             f0_ceil=self.f0_max,
             frame_period=1000 * self.hop_length / self.sampling_rate,
         )
-        f0 = pyworld.stonemask(wav.astype(np.double), f0, t, self.sampling_rate)
+        f0 = f0lib.stonemask(wav.astype(np.double), f0, t, self.sampling_rate)
         for index, pitch in enumerate(f0):
             f0[index] = round(pitch, 1)
         return self.interpolate_f0(self.resize_f0(f0, p_len))[0]
@@ -78,14 +78,14 @@ class DioF0Predictor(F0Predictor):
     def compute_f0_uv(self, wav, p_len=None):
         if p_len is None:
             p_len = wav.shape[0] // self.hop_length
-        f0, t = pyworld.dio(
+        f0, t = f0lib.dio(
             wav.astype(np.double),
             fs=self.sampling_rate,
             f0_floor=self.f0_min,
             f0_ceil=self.f0_max,
             frame_period=1000 * self.hop_length / self.sampling_rate,
         )
-        f0 = pyworld.stonemask(wav.astype(np.double), f0, t, self.sampling_rate)
+        f0 = f0lib.stonemask(wav.astype(np.double), f0, t, self.sampling_rate)
         for index, pitch in enumerate(f0):
             f0[index] = round(pitch, 1)
         return self.interpolate_f0(self.resize_f0(f0, p_len))

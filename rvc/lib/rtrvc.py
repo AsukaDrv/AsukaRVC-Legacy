@@ -9,7 +9,7 @@ from rvc.lib.contentvec import load_contentvec
 import faiss
 import numpy as np
 import parselmouth
-import pyworld
+from rvc.lib import pitch as f0lib
 import scipy.signal as signal
 import torch
 import torch.nn as nn
@@ -220,7 +220,7 @@ class RVC:
             f0 *= pow(2, f0_up_key / 12)
             return self.get_f0_post(f0)
         if n_cpu == 1:
-            f0, t = pyworld.harvest(
+            f0, t = f0lib.harvest(
                 x.astype(np.double),
                 fs=16000,
                 f0_ceil=1100,

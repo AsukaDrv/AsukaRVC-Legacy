@@ -2,12 +2,16 @@ import gradio as gr
 import os, shutil
 import subprocess, glob
 from datetime import datetime
-from tools.useftools import *
+from rvc.tools.useftools import models
+try:
+    from mega import Mega  # optional: only needed for mega.nz links
+except ImportError:
+    Mega = None
 os.environ["rmvpe_root"] = "assets/rmvpe"
 os.environ['index_root']="logs"
 os.environ['weight_root']="assets/weights"
-from infer.modules.vc.modules import VC
-from configs.config import Config
+from rvc.modules.vc.modules import VC
+from rvc.configs.config import Config
 import torch
 from pydub import AudioSegment
 import numpy as np
@@ -62,7 +66,7 @@ def convert(audio_picker,model_picker,index_picker,index_rate,pitch,method):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     command = [
         "python",
-        "tools/infer_cli.py",
+        os.path.join("rvc", "tools", "cmd", "infer_cli.py"),
         "--f0up_key", str(pitch),
         "--input_path", f"audios/{audio_picker}",
         "--index_path", index_files[0],
@@ -135,6 +139,8 @@ def download_from_url(url, model):
         if "drive.google.com" in url:
             subprocess.run(["gdown", url, "--fuzzy", "-O", zipfile_path])
         elif "mega.nz" in url:
+            if Mega is None:
+                raise RuntimeError("Install mega.py to download from mega.nz links")
             m = Mega()
             m.download_url(url, './zips')
         else:
@@ -189,6 +195,8 @@ def import_from_name(model):
         if "drive.google.com" in url:
             subprocess.run(["gdown", url, "--fuzzy", "-O", zipfile_path])
         elif "mega.nz" in url:
+            if Mega is None:
+                raise RuntimeError("Install mega.py to download from mega.nz links")
             m = Mega()
             m.download_url(url, './zips')
         else:

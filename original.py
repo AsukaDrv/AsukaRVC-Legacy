@@ -5,23 +5,22 @@ from dotenv import load_dotenv
 now_dir = os.getcwd()
 sys.path.append(now_dir)
 load_dotenv()
-from infer.modules.vc.modules import VC
-from infer.modules.uvr5.modules import uvr
-from infer.lib.train.process_ckpt import (
+from rvc.modules.vc.modules import VC
+from rvc.modules.uvr5.modules import uvr
+from rvc.lib.train.process_ckpt import (
     change_info,
     extract_small_model,
     merge,
     show_info,
 )
-from i18n.i18n import I18nAuto
-from configs.config import Config
+from rvc.i18n.i18n import I18nAuto
+from rvc.configs.config import Config
 from sklearn.cluster import MiniBatchKMeans
 import torch, platform
 import numpy as np
 import gradio as gr
 import faiss
-import fairseq
-import pathlib
+from rvc.lib.contentvec import load_contentvec
 import json
 from time import sleep
 from subprocess import Popen
@@ -40,8 +39,8 @@ logger = logging.getLogger(__name__)
 
 tmp = os.path.join(now_dir, "TEMP")
 shutil.rmtree(tmp, ignore_errors=True)
-shutil.rmtree("%s/runtime/Lib/site-packages/infer_pack" % (now_dir), ignore_errors=True)
-shutil.rmtree("%s/runtime/Lib/site-packages/uvr5_pack" % (now_dir), ignore_errors=True)
+shutil.rmtree(os.path.join(now_dir, "runtime/Lib/site-packages/infer_pack"), ignore_errors=True)
+shutil.rmtree(os.path.join(now_dir, "runtime/Lib/site-packages/uvr5_pack"), ignore_errors=True)
 os.makedirs(tmp, exist_ok=True)
 os.makedirs(os.path.join(now_dir, "logs"), exist_ok=True)
 os.makedirs(os.path.join(now_dir, "assets/weights"), exist_ok=True)
@@ -54,14 +53,6 @@ config = Config()
 vc = VC(config)
 
 
-if config.dml == True:
-
-    def forward_dml(ctx, x, scale):
-        ctx.scale = scale
-        res = x.clone().detach()
-        return res
-
-    fairseq.modules.grad_multiply.GradMultiply.forward = forward_dml
 i18n = I18nAuto()
 logger.info(i18n)
 # 判断是否有能用来训练和加速推理的N卡
@@ -143,11 +134,10 @@ index_paths = []
 
 
 def lookup_indices(index_root):
-    global index_paths
     for root, dirs, files in os.walk(index_root, topdown=False):
         for name in files:
             if name.endswith(".index") and "trained" not in name:
-                index_paths.append("%s/%s" % (root, name))
+                index_paths.append(os.path.join(root, name))
 
 
 lookup_indices(index_root)
@@ -167,7 +157,7 @@ def change_choices():
     for root, dirs, files in os.walk(index_root, topdown=False):
         for name in files:
             if name.endswith(".index") and "trained" not in name:
-                index_paths.append("%s/%s" % (root, name))
+                index_paths.append(os.path.join(root, name))
     return {"choices": sorted(names), "__type__": "update"}, {
         "choices": sorted(index_paths),
         "__type__": "update",
@@ -179,7 +169,7 @@ def clean():
 
 
 def export_onnx(ModelPath, ExportedPath):
-    from infer.modules.onnx.export import export_onnx as eo
+    from rvc.modules.onnx.export import export_onnx as eo
 
     eo(ModelPath, ExportedPath)
 
@@ -217,16 +207,15 @@ def if_done_multi(done, ps):
 
 def preprocess_dataset(trainset_dir, exp_dir, sr, n_p):
     sr = sr_dict[sr]
-    os.makedirs("%s/logs/%s" % (now_dir, exp_dir), exist_ok=True)
-    f = open("%s/logs/%s/preprocess.log" % (now_dir, exp_dir), "w")
+    os.makedirs(os.path.join(now_dir, "logs", exp_dir), exist_ok=True)
+    f = open(os.path.join(now_dir, "logs", exp_dir, "preprocess.log"), "w")
     f.close()
-    cmd = '"%s" infer/modules/train/preprocess.py "%s" %s %s "%s/logs/%s" %s %.1f' % (
+    cmd = '"%s" rvc/modules/train/preprocess.py "%s" %s %s "%s" %s %.1f' % (
         config.python_cmd,
         trainset_dir,
         sr,
         n_p,
-        now_dir,
-        exp_dir,
+        os.path.join(now_dir, "logs", exp_dir),
         config.noparallel,
         config.preprocess_per,
     )
@@ -243,12 +232,12 @@ def preprocess_dataset(trainset_dir, exp_dir, sr, n_p):
         ),
     ).start()
     while 1:
-        with open("%s/logs/%s/preprocess.log" % (now_dir, exp_dir), "r") as f:
+        with open(os.path.join(now_dir, "logs", exp_dir, "preprocess.log"), "r") as f:
             yield (f.read())
         sleep(1)
         if done[0]:
             break
-    with open("%s/logs/%s/preprocess.log" % (now_dir, exp_dir), "r") as f:
+    with open(os.path.join(now_dir, "logs", exp_dir, "preprocess.log"), "r") as f:
         log = f.read()
     logger.info(log)
     yield log
@@ -257,13 +246,13 @@ def preprocess_dataset(trainset_dir, exp_dir, sr, n_p):
 # but2.click(extract_f0,[gpus6,np7,f0method8,if_f0_3,trainset_dir4],[info2])
 def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvpe):
     gpus = gpus.split("-")
-    os.makedirs("%s/logs/%s" % (now_dir, exp_dir), exist_ok=True)
-    f = open("%s/logs/%s/extract_f0_feature.log" % (now_dir, exp_dir), "w")
+    os.makedirs(os.path.join(now_dir, "logs", exp_dir), exist_ok=True)
+    f = open(os.path.join(now_dir, "logs", exp_dir, "extract_f0_feature.log"), "w")
     f.close()
     if if_f0:
         if f0method != "rmvpe_gpu":
             cmd = (
-                '"%s" infer/modules/train/extract/extract_f0_print.py "%s/logs/%s" %s %s'
+                '"%s" rvc/modules/train/extract/extract_f0_print.py "%s/logs/%s" %s %s'
                 % (
                     config.python_cmd,
                     now_dir,
@@ -292,7 +281,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
                 ps = []
                 for idx, n_g in enumerate(gpus_rmvpe):
                     cmd = (
-                        '"%s" infer/modules/train/extract/extract_f0_rmvpe.py %s %s %s "%s/logs/%s" %s '
+                        '"%s" rvc/modules/train/extract/extract_f0_rmvpe.py %s %s %s "%s/logs/%s" %s '
                         % (
                             config.python_cmd,
                             leng,
@@ -320,7 +309,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
             else:
                 cmd = (
                     config.python_cmd
-                    + ' infer/modules/train/extract/extract_f0_rmvpe_dml.py "%s/logs/%s" '
+                    + ' rvc/modules/train/extract/extract_f0_rmvpe_dml.py "%s/logs/%s" '
                     % (
                         now_dir,
                         exp_dir,
@@ -334,13 +323,13 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
                 done = [True]
         while 1:
             with open(
-                "%s/logs/%s/extract_f0_feature.log" % (now_dir, exp_dir), "r"
+                os.path.join(now_dir, "logs", exp_dir, "extract_f0_feature.log"), "r"
             ) as f:
                 yield (f.read())
             sleep(1)
             if done[0]:
                 break
-        with open("%s/logs/%s/extract_f0_feature.log" % (now_dir, exp_dir), "r") as f:
+        with open(os.path.join(now_dir, "logs", exp_dir, "extract_f0_feature.log"), "r") as f:
             log = f.read()
         logger.info(log)
         yield log
@@ -356,7 +345,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
     ps = []
     for idx, n_g in enumerate(gpus):
         cmd = (
-            '"%s" infer/modules/train/extract_feature_print.py %s %s %s %s "%s/logs/%s" %s %s'
+            '"%s" rvc/modules/train/extract_feature_print.py %s %s %s %s "%s/logs/%s" %s %s'
             % (
                 config.python_cmd,
                 config.device,
@@ -384,12 +373,12 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
         ),
     ).start()
     while 1:
-        with open("%s/logs/%s/extract_f0_feature.log" % (now_dir, exp_dir), "r") as f:
+        with open(os.path.join(now_dir, "logs", exp_dir, "extract_f0_feature.log"), "r") as f:
             yield (f.read())
         sleep(1)
         if done[0]:
             break
-    with open("%s/logs/%s/extract_f0_feature.log" % (now_dir, exp_dir), "r") as f:
+    with open(os.path.join(now_dir, "logs", exp_dir, "extract_f0_feature.log"), "r") as f:
         log = f.read()
     logger.info(log)
     yield log
@@ -479,17 +468,17 @@ def click_train(
     version19,
 ):
     # 生成filelist
-    exp_dir = "%s/logs/%s" % (now_dir, exp_dir1)
+    exp_dir = os.path.join(now_dir, "logs", exp_dir1)
     os.makedirs(exp_dir, exist_ok=True)
-    gt_wavs_dir = "%s/0_gt_wavs" % (exp_dir)
+    gt_wavs_dir = os.path.join(exp_dir, "0_gt_wavs")
     feature_dir = (
-        "%s/3_feature256" % (exp_dir)
+        os.path.join(exp_dir, "3_feature256")
         if version19 == "v1"
-        else "%s/3_feature768" % (exp_dir)
+        else os.path.join(exp_dir, "3_feature768")
     )
     if if_f0_3:
-        f0_dir = "%s/2a_f0" % (exp_dir)
-        f0nsf_dir = "%s/2b-f0nsf" % (exp_dir)
+        f0_dir = os.path.join(exp_dir, "2a_f0")
+        f0nsf_dir = os.path.join(exp_dir, "2b-f0nsf")
         names = (
             set([name.split(".")[0] for name in os.listdir(gt_wavs_dir)])
             & set([name.split(".")[0] for name in os.listdir(feature_dir)])
@@ -542,7 +531,7 @@ def click_train(
                 % (now_dir, sr2, now_dir, fea_dim, spk_id5)
             )
     shuffle(opt)
-    with open("%s/filelist.txt" % exp_dir, "w") as f:
+    with open(os.path.join(exp_dir, "filelist.txt"), "w") as f:
         f.write("\n".join(opt))
     logger.debug("Write filelist done")
     # 生成config#无需生成config
@@ -557,7 +546,7 @@ def click_train(
     else:
         config_path = "v2/%s.json" % sr2
     config_save_path = os.path.join(exp_dir, "config.json")
-    if not pathlib.Path(config_save_path).exists():
+    if not os.path.exists(config_save_path):
         with open(config_save_path, "w", encoding="utf-8") as f:
             json.dump(
                 config.json_config[config_path],
@@ -569,7 +558,7 @@ def click_train(
             f.write("\n")
     if gpus16:
         cmd = (
-            '"%s" infer/modules/train/train.py -e "%s" -sr %s -f0 %s -bs %s -g %s -te %s -se %s %s %s -l %s -c %s -sw %s -v %s'
+            '"%s" rvc/modules/train/train.py -e "%s" -sr %s -f0 %s -bs %s -g %s -te %s -se %s %s %s -l %s -c %s -sw %s -v %s'
             % (
                 config.python_cmd,
                 exp_dir1,
@@ -589,7 +578,7 @@ def click_train(
         )
     else:
         cmd = (
-            '"%s" infer/modules/train/train.py -e "%s" -sr %s -f0 %s -bs %s -te %s -se %s %s %s -l %s -c %s -sw %s -v %s'
+            '"%s" rvc/modules/train/train.py -e "%s" -sr %s -f0 %s -bs %s -te %s -se %s %s %s -l %s -c %s -sw %s -v %s'
             % (
                 config.python_cmd,
                 exp_dir1,
@@ -614,13 +603,13 @@ def click_train(
 
 # but4.click(train_index, [exp_dir1], info3)
 def train_index(exp_dir1, version19):
-    # exp_dir = "%s/logs/%s" % (now_dir, exp_dir1)
+    # exp_dir = os.path.join(now_dir, "logs", exp_dir1)
     exp_dir = "logs/%s" % (exp_dir1)
     os.makedirs(exp_dir, exist_ok=True)
     feature_dir = (
-        "%s/3_feature256" % (exp_dir)
+        os.path.join(exp_dir, "3_feature256")
         if version19 == "v1"
-        else "%s/3_feature768" % (exp_dir)
+        else os.path.join(exp_dir, "3_feature768")
     )
     if not os.path.exists(feature_dir):
         return "请先进行特征提取!"
@@ -630,7 +619,7 @@ def train_index(exp_dir1, version19):
     infos = []
     npys = []
     for name in sorted(listdir_res):
-        phone = np.load("%s/%s" % (feature_dir, name))
+        phone = np.load(os.path.join(feature_dir, name))
         npys.append(phone)
     big_npy = np.concatenate(npys, 0)
     big_npy_idx = np.arange(big_npy.shape[0])
@@ -657,7 +646,7 @@ def train_index(exp_dir1, version19):
             infos.append(info)
             yield "\n".join(infos)
 
-    np.save("%s/total_fea.npy" % exp_dir, big_npy)
+    np.save(os.path.join(exp_dir, "total_fea.npy"), big_npy)
     n_ivf = min(int(16 * np.sqrt(big_npy.shape[0])), big_npy.shape[0] // 39)
     infos.append("%s,%s" % (big_npy.shape, n_ivf))
     yield "\n".join(infos)

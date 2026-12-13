@@ -1,12 +1,12 @@
 from original import *
 import shutil, glob, os, logging
 from easyfuncs import download_from_url, CachedModels
+from rvc.modules.uvr5.modules import uvr, list_uvr5_models
 def configure_logging_libs(debug=False):
     modules = [
       "numba",
       "httpx",
       "markdown_it",
-      "fairseq",
       "faiss",
     ]
     try:
@@ -24,7 +24,7 @@ model_library = CachedModels()
 
 with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue="zinc")) as app:
     with gr.Row():
-        gr.HTML("<img  src='file/a.png' alt='image'>")
+        gr.HTML("<img  src='file=a.png' alt='image'>")
     with gr.Tabs():
         with gr.TabItem("Inference"):
             with gr.Row():
@@ -199,6 +199,43 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                     outputs=[model_browser],
                     fn=lambda model: download_from_url(model_library.models[model],model),
                 )
+        with gr.TabItem("Vocal Separation"):
+            with gr.Row():
+                uvr_model = gr.Dropdown(
+                    label="Separation model",
+                    choices=list_uvr5_models(),
+                    value=(list_uvr5_models() or [None])[0],
+                    interactive=True,
+                )
+                uvr_format = gr.Dropdown(
+                    label="Output format",
+                    choices=["wav", "flac", "mp3", "m4a"],
+                    value="wav",
+                    interactive=True,
+                )
+                uvr_agg = gr.Slider(
+                    minimum=0, maximum=20, step=1, value=10, label="Aggressiveness"
+                )
+            with gr.Row():
+                uvr_input_dir = gr.Textbox(label="Input folder", value="audios")
+                uvr_upload = gr.File(label="Or upload tracks", file_count="multiple")
+            with gr.Row():
+                uvr_vocal_dir = gr.Textbox(label="Vocals output folder", value="output/uvr5_vocals")
+                uvr_ins_dir = gr.Textbox(label="Instrumentals output folder", value="output/uvr5_ins")
+            uvr_button = gr.Button("Separate", variant="primary")
+            uvr_info = gr.Textbox(label="Status", interactive=False)
+
+            def run_uvr(model, fmt, agg, in_dir, uploads, vocal_dir, ins_dir):
+                uploaded = [f.name if hasattr(f, "name") else f for f in (uploads or [])]
+                return uvr(model, in_dir, vocal_dir, uploaded, ins_dir, agg, fmt)
+
+            uvr_button.click(
+                run_uvr,
+                [uvr_model, uvr_format, uvr_agg, uvr_input_dir, uvr_upload, uvr_vocal_dir, uvr_ins_dir],
+                uvr_info,
+                api_name="vocal_separation",
+            )
+
         with gr.TabItem("Train"):
             with gr.Row():
                 with gr.Column():
@@ -447,11 +484,12 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                         )
 
     if config.iscolab:
-        app.launch(share=True)
+        app.launch(share=True, allowed_paths=[os.getcwd()])
     else:
         app.launch(
             server_name="0.0.0.0",
             inbrowser=not config.noautoopen,
             server_port=config.listen_port,
             quiet=True,
+            allowed_paths=[os.getcwd()],
         )

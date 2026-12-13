@@ -4,7 +4,7 @@ import shutil, time, torch, gc
 
 from datetime import datetime
 import pandas as pd
-import os, sys, subprocess, numpy as np
+import sys, numpy as np
 from pydub import AudioSegment
 try: 
     from whisperspeech.pipeline import Pipeline as TTS

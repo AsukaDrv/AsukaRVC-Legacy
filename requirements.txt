@@ -1,0 +1,66 @@
+# AsukaRVC Legacy - requirements for Python 3.13+
+# Install with:  pip install -r requirements.txt
+# Note: fairseq and PyAV (av) are no longer needed. ContentVec is built in (rvc/lib/contentvec.py).
+# Note: pyworld has no prebuilt wheel for Python 3.13 yet; pip builds it from source, so a C/C++ compiler is required.
+
+pip>=24.0
+wheel
+setuptools>=70
+
+# Core numerics
+numpy>=2.1,<2.3
+scipy>=1.14
+numba>=0.61
+pandas>=2.2
+scikit-learn>=1.5
+matplotlib>=3.9
+tqdm>=4.66
+PyYAML>=6.0
+omegaconf>=2.3
+requests>=2.32
+packaging>=24.0
+python-dotenv>=1.0
+rich>=13.0
+
+# Deep learning
+torch>=2.6
+torchaudio>=2.6
+torchvision>=0.21
+einops>=0.8
+torchcrepe>=0.0.23
+torchfcpe>=0.0.4
+tensorboard
+faiss-cpu>=1.9
+
+# Audio and pitch
+librosa>=0.10.2
+soundfile>=0.13
+audioread
+pydub>=0.25.1
+audioop-lts; python_version >= "3.13"   # pydub needs this shim because audioop was removed from the stdlib in 3.13
+praat-parselmouth>=0.4.5
+pyworld>=0.3.4
+pedalboard>=0.9.16
+ffmpeg-python>=0.2.0
+ffmpy==0.3.1
+audio-separator>=0.47.0
+fastprogress
+
+# ONNX
+onnx>=1.16
+onnxslim
+onnx2torch>=1.5.15
+onnxruntime-gpu; sys_platform != "darwin"
+onnxruntime; sys_platform == "darwin"
+
+# Web UI
+gradio>=5.0,<6
+
+# Utilities
+yt-dlp
+edge-tts>=7.2.0
+pysrt
+beautifulsoup4
+huggingface_hub>=0.25
+aiohttp
+pycryptodome>=3.20

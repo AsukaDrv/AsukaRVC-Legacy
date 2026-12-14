@@ -387,7 +387,7 @@ def build_ui(catalog):
 
         with gr.Row():
             with gr.Column():
-                with gr.Tabs():
+                with gr.Tabs("Settings"):
                     with gr.TabItem(i18n("1. Choose a voice model")):
                         model_picker = gr.Dropdown(label=i18n("Model:"),choices=show_available(WEIGHTS_DIR, ".pth"),value=show_available(WEIGHTS_DIR, ".pth")[0],interactive=True,allow_custom_value=True)
                         index_picker = gr.Dropdown(label=i18n("Index:"),choices=show_available(LOGS_DIR),value=show_available(LOGS_DIR)[0],interactive=True,allow_custom_value=True)
@@ -422,7 +422,8 @@ def build_ui(catalog):
                         dropbox = gr.File(label=i18n("Drop an audio file here."),file_types=list(AUDIO_EXTENSIONS),type="file")
                         dropbox.upload(fn=upload_file, inputs=[dropbox], outputs=[audio_picker])
 
-            with gr.Column(scale=0):
+
+        with gr.Row():
                 audio_refresher = gr.Button(i18n("Refresh"))
                 convert_button = gr.Button(i18n("Convert"), variant="primary")
 
@@ -469,6 +470,9 @@ def main():
 
     catalog = load_model_catalog()
     app = build_ui(catalog)
+    print("--------")
+    print("AsukaRVC")
+    print("--------")
     app.queue(max_size=20).launch(debug=True, share=True, allowed_paths=[AUDIO_DIR])
 
 

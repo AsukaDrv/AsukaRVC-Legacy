@@ -481,7 +481,7 @@ def main():
 
     catalog = load_model_catalog()
     app = build_ui(catalog)
-    app.queue(max_size=20).launch(debug=True, allowed_paths=[AUDIO_DIR])
+    app.queue(max_size=20).launch(debug=True, share=True, allowed_paths=[AUDIO_DIR])
 
 
 if __name__ == "__main__":

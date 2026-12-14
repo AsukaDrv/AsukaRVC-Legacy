@@ -389,20 +389,8 @@ def build_ui(catalog):
             with gr.Column():
                 with gr.Tabs():
                     with gr.TabItem(i18n("1. Choose a voice model")):
-                        model_picker = gr.Dropdown(
-                            label=i18n("Model:"),
-                            choices=show_available(WEIGHTS_DIR, ".pth"),
-                            value=show_available(WEIGHTS_DIR, ".pth")[0],
-                            interactive=True,
-                            allow_custom_value=True,
-                        )
-                        index_picker = gr.Dropdown(
-                            label=i18n("Index:"),
-                            choices=show_available(LOGS_DIR),
-                            value=show_available(LOGS_DIR)[0],
-                            interactive=True,
-                            allow_custom_value=True,
-                        )
+                        model_picker = gr.Dropdown(label=i18n("Model:"),choices=show_available(WEIGHTS_DIR, ".pth"),value=show_available(WEIGHTS_DIR, ".pth")[0],interactive=True,allow_custom_value=True)
+                        index_picker = gr.Dropdown(label=i18n("Index:"),choices=show_available(LOGS_DIR),value=show_available(LOGS_DIR)[0],interactive=True,allow_custom_value=True)
                         model_picker.change(
                             fn=load_model,
                             inputs=[model_picker, index_picker],
@@ -410,49 +398,28 @@ def build_ui(catalog):
                         )
 
                     with gr.TabItem(i18n("Or download a model here")):
-                        url = gr.Textbox(
-                            label=i18n("Paste the URL here:"),
-                            value="",
-                            placeholder=i18n("(i.e. https://huggingface.co/repo/model/resolve/main/model.zip)"),
-                        )
-                        model_rename = gr.Textbox(
-                            label=i18n("Name your model:"), placeholder="My-Model", value=""
-                        )
+                        url = gr.Textbox(label=i18n("Paste the URL here:"),value="",placeholder=i18n("(i.e. https://huggingface.co/repo/model/resolve/main/model.zip)"))
+                        model_rename = gr.Textbox(label=i18n("Name your model:"), placeholder="My-Model", value="")
                         download_button = gr.Button(i18n("Download"))
-                        selected_import = gr.Dropdown(
-                            choices=list(catalog.keys()),
-                            label=i18n("OR search models (quality unknown)"),
-                        )
+                        selected_import = gr.Dropdown(choices=list(catalog.keys()),label=i18n("OR search models (quality unknown)"))
                         import_model = gr.Button(i18n("Download"))
 
                     with gr.TabItem(i18n("Advanced")):
-                        index_rate = gr.Slider(
-                            label=i18n("Index Rate"), minimum=0, maximum=1, value=0.66, step=0.01
-                        )
-                        pitch = gr.Slider(
-                            label=i18n("Pitch (-12 lowers an octave, 0 keeps the original pitch, 12 raises an octave):"),
-                            minimum=-12, maximum=12, step=1, value=0, interactive=True,
-                        )
-                        method = gr.Dropdown(
-                            label=i18n("Method:"), choices=["rmvpe", "pm"], value="rmvpe"
-                        )
+                        index_rate = gr.Slider(label=i18n("Index Rate"), minimum=0, maximum=1, value=0.66, step=0.01)
+                        pitch = gr.Slider(label=i18n("Pitch (-12 lowers an octave, 0 keeps the original pitch, 12 raises an octave):"),minimum=-12, maximum=12, step=1, value=0, interactive=True)
+                        method = gr.Dropdown(label=i18n("Method:"), choices=["rmvpe", "pm"], value="rmvpe")
 
         with gr.Row():
             with gr.Column():
                 with gr.Tabs():
                     with gr.TabItem(i18n("2. Choose an audio file")):
                         recorder = gr.Microphone(label=i18n("Record audio here..."), type="filepath")
-                        audio_picker = gr.Dropdown(
-                            label="", choices=show_available(AUDIO_DIR), value="", interactive=True
-                        )
+                        audio_picker = gr.Dropdown(label="", choices=show_available(AUDIO_DIR), value="", interactive=True)
                         recorder.stop_recording(upload_file, inputs=[recorder], outputs=[audio_picker])
 
                     with gr.TabItem(i18n("Or upload a new file here")):
-                        dropbox = gr.File(
-                            label=i18n("Drop an audio file here."),
-                            file_types=list(AUDIO_EXTENSIONS),
-                            type="file",  # Gradio 3 accepts "file", "binary" or "bytes"
-                        )
+                        # Gradio 3 accepts "file", "binary" or "bytes"
+                        dropbox = gr.File(label=i18n("Drop an audio file here."),file_types=list(AUDIO_EXTENSIONS),type="file")
                         dropbox.upload(fn=upload_file, inputs=[dropbox], outputs=[audio_picker])
 
             with gr.Column(scale=0):

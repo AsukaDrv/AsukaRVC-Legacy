@@ -67,6 +67,20 @@ vc = None  # created in main()
 # Small helpers
 # ----------------------------------------------------------------------------
 
+def log_failure(message, error):
+    """Expected failures (network, missing files, bad input) get one clear line.
+
+    The full traceback is kept for debugging at DEBUG level, not printed by default.
+    """
+    logger.error("%s: %s", message, error)
+    logger.debug("Traceback", exc_info=True)
+
+
+def last_lines(text, count=12):
+    lines = [line for line in (text or "").splitlines() if line.strip()]
+    return "\n".join(lines[-count:])
+
+
 def warn(text):
     logger.warning(text)
     try:
@@ -142,7 +156,9 @@ def _download_source(url, model, folder):
     if "drive.google.com" in url:
         gdown = _optional_import("gdown", "Install gdown to download from Google Drive links.")
         target = os.path.join(folder, f"{model}.zip")
-        gdown.download(url, target, quiet=False, fuzzy=True)
+        result = gdown.download(url, target, quiet=False, fuzzy=True)
+        if not result or not os.path.exists(target):
+            raise RuntimeError("Google Drive did not return the file (check the link and sharing settings)")
         return target
 
     if "mega.nz" in url:
@@ -200,8 +216,8 @@ def fetch_model(url, model):
         if install_downloaded(path, model):
             return i18n("Model downloaded successfully.")
         return i18n("No model file was found in the archive.")
-    except Exception:
-        logger.exception("Model download failed for %s", url)
+    except Exception as error:
+        log_failure(f"Model download failed for {url}", error)
         return i18n("Download failed. Check the console for details.")
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -240,10 +256,11 @@ def load_model(model_name, index_name):
     else:
         index_value = index_name
         warn(i18n("Could not find a matching index file."))
-    try:
-        vc.get_vc(model_name, 0, 0)
-    except Exception:
-        logger.exception("Failed to load model %s", model_name)
+    if model_name:
+        try:
+            vc.get_vc(model_name, 0, 0)
+        except Exception as error:
+            log_failure(f"Could not load model {model_name}", error)
     return {"choices": logs, "value": index_value, "__type__": "update"}
 
 
@@ -294,7 +311,11 @@ def convert(audio_name, model_name, index_name, index_rate, pitch, method):
 
     result = subprocess.run(command, cwd=ROOT_DIR, capture_output=True, text=True)
     if result.returncode != 0 or not os.path.exists(output_path):
-        logger.error("Conversion failed:\n%s", result.stderr[-3000:])
+        logger.error(
+            "Conversion failed (exit %s). Last output:\n%s",
+            result.returncode,
+            last_lines(result.stderr),
+        )
         warn(i18n("Conversion failed. Check the console for details."))
         return no_audio_update, None, i18n("Conversion failed. Check the console for details.")
 

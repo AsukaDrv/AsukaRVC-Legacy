@@ -17,6 +17,8 @@ import os
 from typing import Optional, Tuple
 
 import torch
+
+from rvc.lib.pickle_compat import TOLERANT_PICKLE
 import torch.nn as nn
 import torch.nn.functional as F
 
@@ -246,7 +248,13 @@ def load_contentvec(
             "Download hubert_base.pt into assets/hubert/ (see README)."
         )
 
-    checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
+    # hubert_base.pt was saved by fairseq; the tolerant unpickler skips its fairseq-only objects.
+    checkpoint = torch.load(
+        model_path,
+        map_location="cpu",
+        weights_only=False,
+        pickle_module=TOLERANT_PICKLE,
+    )
     state = checkpoint["model"] if "model" in checkpoint else checkpoint
     converted = convert_fairseq_state_dict(state)
 

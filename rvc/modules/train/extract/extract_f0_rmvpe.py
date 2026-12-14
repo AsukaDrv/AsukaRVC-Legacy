@@ -21,6 +21,8 @@ exp_dir = sys.argv[4]
 is_half = sys.argv[5]
 f = open(os.path.join(exp_dir, "extract_f0_feature.log"), "a+")
 
+PATH_LOL os.getcwd()
+
 
 def printt(strr):
     print(strr)
@@ -48,7 +50,7 @@ class FeatureInput(object):
 
                 print("Loading rmvpe model")
                 self.model_rmvpe = RMVPE(
-                    "assets/rmvpe/rmvpe.pt", is_half=is_half, device="cuda"
+                    f"{PATH_LOL}/assets/rmvpe/rmvpe.pt", is_half=is_half, device="cuda"
                 )
             f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
         return f0

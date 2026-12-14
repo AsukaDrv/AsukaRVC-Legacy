@@ -21,8 +21,7 @@ exp_dir = sys.argv[4]
 is_half = sys.argv[5]
 f = open(os.path.join(exp_dir, "extract_f0_feature.log"), "a+")
 
-PATH_LOL os.getcwd()
-
+PATH_LOL = now_dir
 
 def printt(strr):
     print(strr)

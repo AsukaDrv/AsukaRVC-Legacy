@@ -57,11 +57,12 @@ rvc/
 ├── configs/            # Training/inference configs (v1 and v2, 32k/40k/48k)
 ├── i18n/               # Translations and locale files
 ├── lib/                # Core library
-│   ├── infer_pack/     # Synthesizer models, attention, F0 predictors
+│   ├── infer_pack/     # Synthesizer models, attention, ONNX inference
 │   ├── train/          # Losses, data utils, checkpoint processing
 │   ├── jit/            # TorchScript export helpers
 │   ├── contentvec.py   # ContentVec feature extractor (replaces fairseq)
-│   ├── rmvpe.py        # RMVPE pitch extractor
+│   ├── f0.py           # Pitch (F0) extraction: rmvpe and fcpe
+│   ├── rmvpe.py        # RMVPE pitch model
 │   └── rvcmd.py        # Asset checking helpers
 ├── modules/
 │   ├── vc/             # Voice conversion pipeline
@@ -168,6 +169,15 @@ python -m rvc.tools.cmd.infer_cli \
 
 Run `python -m rvc.tools.cmd.infer_cli --help` for the full list of options.
 
+### Pitch (F0) extraction methods
+
+Two methods are supported. Choose them in the UI or with `--f0method`:
+
+- `rmvpe` (default): the RMVPE pitch model, from `assets/rmvpe/rmvpe.pt`. Training uses the GPU script when GPUs are selected.
+- `fcpe`: the FCPE pitch model from [torchfcpe](https://pypi.org/project/torchfcpe/). Its weights are bundled in the package, so nothing extra is downloaded.
+
+The older `pm`, `harvest`, `dio`, and `crepe` methods were removed.
+
 ### Training
 
 Training can be started from the web UI. Each step (preprocessing, F0 extraction, feature extraction, training, index training) is also available as a standalone script under `rvc/modules/train/`.
@@ -176,7 +186,7 @@ Training can be started from the web UI. Each step (preprocessing, F0 extraction
 
 - Gradio is installed from the [sonic-coders/gradio3](https://github.com/sonic-coders/gradio3) fork. The playground UI builds on Python 3.13 with it.
 - faiss-cpu is pinned to `>=1.10.0`. Versions before 1.10 have no Python 3.13 wheels. pip and uv pick the newest build available for your platform.
-- pyworld is no longer used. Pitch methods `harvest` and `dio` now run on praat-parselmouth (`rvc/lib/pitch.py`). Models trained with the old pyworld features may give slightly different results.
+- Only the `rmvpe` and `fcpe` pitch methods are kept. Models trained with the removed methods (`pm`, `harvest`, `dio`, `crepe`) may give slightly different results with the new methods.
 - The standard library `audioop` module was removed in Python 3.13. The `audioop-lts` package is installed automatically by `requirements.txt` to provide it for `pydub`.
 - Paths are built with `os.path.join` throughout, so the code runs the same on Windows, Linux and macOS.
 

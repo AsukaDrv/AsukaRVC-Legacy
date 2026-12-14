@@ -250,7 +250,8 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
     f = open(os.path.join(now_dir, "logs", exp_dir, "extract_f0_feature.log"), "w")
     f.close()
     if if_f0:
-        if f0method != "rmvpe_gpu":
+        # rmvpe uses the GPU script when GPUs are selected; fcpe always uses the feature script
+        if f0method == "fcpe" or gpus_rmvpe == "-":
             cmd = (
                 '"%s" rvc/modules/train/extract/extract_f0_print.py "%s/logs/%s" %s %s'
                 % (
@@ -788,7 +789,7 @@ F0GPUVisible = config.dml == False
 
 
 def change_f0_method(f0method8):
-    if f0method8 == "rmvpe_gpu":
+    if f0method8 == "rmvpe":
         visible = F0GPUVisible
     else:
         visible = False

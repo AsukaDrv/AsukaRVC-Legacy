@@ -407,7 +407,7 @@ def build_ui(catalog):
                     with gr.TabItem(i18n("Advanced")):
                         index_rate = gr.Slider(label=i18n("Index Rate"), minimum=0, maximum=1, value=0.66, step=0.01)
                         pitch = gr.Slider(label=i18n("Pitch (-12 lowers an octave, 0 keeps the original pitch, 12 raises an octave):"),minimum=-12, maximum=12, step=1, value=0, interactive=True)
-                        method = gr.Dropdown(label=i18n("Method:"), choices=["rmvpe", "pm"], value="rmvpe")
+                        method = gr.Dropdown(label=i18n("Method:"), choices=["rmvpe", "fcpe"], value="rmvpe")
 
         with gr.Row():
             with gr.Column():

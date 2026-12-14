@@ -1,5 +1,7 @@
 import librosa
 import numpy as np
+
+from rvc.lib.f0 import F0Predictor
 import onnxruntime
 import soundfile
 
@@ -35,30 +37,9 @@ class ContentVec:
         return logits.transpose(0, 2, 1)
 
 
-def get_f0_predictor(f0_predictor, hop_length, sampling_rate, **kargs):
-    if f0_predictor == "pm":
-        from rvc.lib.infer_pack.modules.F0Predictor.PMF0Predictor import PMF0Predictor
-
-        f0_predictor_object = PMF0Predictor(
-            hop_length=hop_length, sampling_rate=sampling_rate
-        )
-    elif f0_predictor == "harvest":
-        from rvc.lib.infer_pack.modules.F0Predictor.HarvestF0Predictor import (
-            HarvestF0Predictor,
-        )
-
-        f0_predictor_object = HarvestF0Predictor(
-            hop_length=hop_length, sampling_rate=sampling_rate
-        )
-    elif f0_predictor == "dio":
-        from rvc.lib.infer_pack.modules.F0Predictor.DioF0Predictor import DioF0Predictor
-
-        f0_predictor_object = DioF0Predictor(
-            hop_length=hop_length, sampling_rate=sampling_rate
-        )
-    else:
-        raise Exception("Unknown f0 predictor")
-    return f0_predictor_object
+def get_f0_predictor(f0_predictor, hop_length, sampling_rate, device="cpu", **kargs):
+    """Return an F0Predictor for "rmvpe" or "fcpe"."""
+    return F0Predictor(f0_predictor, hop_length=hop_length, sampling_rate=sampling_rate, device=device)
 
 
 class OnnxRVC:
@@ -99,7 +80,7 @@ class OnnxRVC:
         self,
         raw_path,
         sid,
-        f0_method="dio",
+        f0_method="rmvpe",
         f0_up_key=0,
         pad_time=0.5,
         cr_threshold=0.02,

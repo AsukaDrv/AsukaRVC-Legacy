@@ -51,8 +51,7 @@ with app:
             gr.Markdown(value=i18n("男转女推荐+12key, 女转男推荐-12key, 如果音域爆炸导致音色失真也可以自己调整到合适音域. "))
             vc_input3 = gr.Audio(label="上传音频（长度小于90秒）")
             vc_transform0 = gr.Number(label=i18n("变调(整数, 半音数量, 升八度12降八度-12)"), value=0)
-            f0method0 = gr.Radio(label=i18n("选择音高提取算法,输入歌声可用pm提速,harvest低音好但巨慢无比,crepe效果好但吃GPU"),choices=["pm", "harvest", "crepe", "rmvpe"],value="pm",interactive=True)
-            filter_radius0 = gr.Slider(minimum=0,maximum=7,label=i18n(">=3则使用对harvest音高识别的结果使用中值滤波，数值为滤波半径，使用可以削弱哑音"),value=3,step=1,interactive=True)
+            f0method0 = gr.Radio(label="F0 extraction method",choices=["rmvpe", "fcpe"],value="rmvpe",interactive=True)
             with gr.Column():
                 file_index1 = gr.Textbox(label=i18n("特征检索库文件路径,为空则使用下拉的选择结果"),value="",interactive=False,visible=False)
             file_index2 = gr.Dropdown(label=i18n("自动检测index路径,下拉式选择(dropdown)"),choices=sorted(index_paths),interactive=True)
@@ -76,7 +75,7 @@ with app:
                     file_index2,
                     # file_big_npy1,
                     index_rate1,
-                    filter_radius0,
+                    3,  # unused by rmvpe and fcpe; kept for the call signature
                     resample_sr0,
                     rms_mix_rate0,
                     protect0,

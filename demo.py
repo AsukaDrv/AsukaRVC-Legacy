@@ -65,8 +65,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                         index_rate1 = gr.Slider(minimum=0,maximum=1,label="Index Strength",value=0.5,interactive=True)
                     vc_output2 = gr.Audio(label="Output")
                     with gr.Accordion("General Settings", open=False):
-                        f0method0 = gr.Radio(label="Method",choices=["rmvpe"],value="rmvpe",interactive=True)
-                        filter_radius0 = gr.Slider(minimum=0,maximum=7,label="Breathiness Reduction (Harvest only)",value=3,step=1,interactive=True)
+                        f0method0 = gr.Radio(label="Method",choices=["rmvpe","fcpe"],value="rmvpe",interactive=True)
                         resample_sr0 = gr.Slider(minimum=0,maximum=48000,label="Resample",value=0,step=1,interactive=True,visible=False)
                         rms_mix_rate0 = gr.Slider(minimum=0,maximum=1,label="Volume Normalization",value=0,interactive=True)
                         protect0 = gr.Slider(minimum=0,maximum=0.5,label="Breathiness Protection (0 is enabled, 0.5 is disabled)",value=0.33,step=0.01,interactive=True)
@@ -104,7 +103,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                         file_index1,
                         file_index2,
                         index_rate1,
-                        filter_radius0,
+                        3,  # unused by rmvpe and fcpe; kept for the call signature
                         resample_sr0,
                         rms_mix_rate0,
                         protect0,
@@ -268,7 +267,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                         api_name="train_preprocess",
                     ) 
                 with gr.Column():
-                    f0method8 = gr.Radio(label="F0 extraction method",choices=["rmvpe", "rmvpe_gpu"],value="rmvpe_gpu",interactive=True)
+                    f0method8 = gr.Radio(label="F0 extraction method",choices=["rmvpe","fcpe"],value="rmvpe",interactive=True)
                     gpus_rmvpe = gr.Textbox(label="GPU numbers to use separated by -, (e.g. 0-1-2)",value="%s-%s" % (gpus, gpus),interactive=True,visible=F0GPUVisible)
                     but2 = gr.Button("2. Extract Features", variant="primary")
                     info2 = gr.Textbox(label="Information", value="", max_lines=8)

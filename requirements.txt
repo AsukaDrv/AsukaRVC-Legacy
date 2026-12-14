@@ -26,7 +26,6 @@ torch>=2.6
 torchaudio>=2.6
 torchvision>=0.21
 einops>=0.8
-torchcrepe>=0.0.23
 torchfcpe>=0.0.4
 tensorboard
 faiss-cpu>=1.10.0  # 1.9.0 has no Python 3.13 wheels; newest compatible build is picked per platform
@@ -37,7 +36,6 @@ soundfile>=0.13
 audioread
 pydub>=0.25.1
 audioop-lts; python_version >= "3.13"   # pydub needs this shim because audioop was removed from the stdlib in 3.13
-praat-parselmouth>=0.4.5
 pedalboard>=0.9.16
 ffmpeg-python>=0.2.0
 ffmpy==0.3.1

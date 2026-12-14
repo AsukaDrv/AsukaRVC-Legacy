@@ -5,40 +5,20 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-from functools import lru_cache
 from time import time as ttime
 
 import faiss
 import librosa
 import numpy as np
-import parselmouth
-from rvc.lib import pitch as f0lib
 import torch
 import torch.nn.functional as F
-import torchcrepe
 from scipy import signal
+from rvc.lib.f0 import FCPEExtractor, RMVPEExtractor, normalize_method, resize_f0
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
 
 bh, ah = signal.butter(N=5, Wn=48, btype="high", fs=16000)
-
-input_audio_path2wav = {}
-
-
-@lru_cache
-def cache_harvest_f0(input_audio_path, fs, f0max, f0min, frame_period):
-    audio = input_audio_path2wav[input_audio_path]
-    f0, t = f0lib.harvest(
-        audio,
-        fs=fs,
-        f0_ceil=f0max,
-        f0_floor=f0min,
-        frame_period=frame_period,
-    )
-    f0 = f0lib.stonemask(audio, f0, t, fs)
-    return f0
-
 
 def change_rms(data1, sr1, data2, sr2, rate):  # 1是输入音频，2是输出音频,rate是2的占比
     # print(data1.max(),data2.max())
@@ -91,73 +71,25 @@ class Pipeline(object):
         filter_radius,
         inp_f0=None,
     ):
-        global input_audio_path2wav
-        time_step = self.window / self.sr * 1000
         f0_min = 50
         f0_max = 1100
         f0_mel_min = 1127 * np.log(1 + f0_min / 700)
         f0_mel_max = 1127 * np.log(1 + f0_max / 700)
-        if f0_method == "pm":
-            f0 = (
-                parselmouth.Sound(x, self.sr)
-                .to_pitch_ac(
-                    time_step=time_step / 1000,
-                    voicing_threshold=0.6,
-                    pitch_floor=f0_min,
-                    pitch_ceiling=f0_max,
-                )
-                .selected_array["frequency"]
-            )
-            pad_size = (p_len - len(f0) + 1) // 2
-            if pad_size > 0 or p_len - len(f0) - pad_size > 0:
-                f0 = np.pad(
-                    f0, [[pad_size, p_len - len(f0) - pad_size]], mode="constant"
-                )
-        elif f0_method == "harvest":
-            input_audio_path2wav[input_audio_path] = x.astype(np.double)
-            f0 = cache_harvest_f0(input_audio_path, self.sr, f0_max, f0_min, 10)
-            if filter_radius > 2:
-                f0 = signal.medfilt(f0, 3)
-        elif f0_method == "crepe":
-            model = "full"
-            # Pick a batch size that doesn't cause memory errors on your gpu
-            batch_size = 512
-            # Compute pitch using first gpu
-            audio = torch.tensor(np.copy(x))[None].float()
-            f0, pd = torchcrepe.predict(
-                audio,
-                self.sr,
-                self.window,
-                f0_min,
-                f0_max,
-                model,
-                batch_size=batch_size,
-                device=self.device,
-                return_periodicity=True,
-            )
-            pd = torchcrepe.filter.median(pd, 3)
-            f0 = torchcrepe.filter.mean(f0, 3)
-            f0[pd < 0.1] = 0
-            f0 = f0[0].cpu().numpy()
-        elif f0_method == "rmvpe":
-            if not hasattr(self, "model_rmvpe"):
-                from rvc.lib.rmvpe import RMVPE
-
-                logger.info(
-                    "Loading rmvpe model,%s" % os.path.join(os.environ["rmvpe_root"], "rmvpe.pt")
-                )
-                self.model_rmvpe = RMVPE(
+        method = normalize_method(f0_method)
+        if not hasattr(self, "f0_extractors"):
+            self.f0_extractors = {}
+        if method not in self.f0_extractors:
+            if method == "rmvpe":
+                self.f0_extractors[method] = RMVPEExtractor(
                     os.path.join(os.environ["rmvpe_root"], "rmvpe.pt"),
-                    is_half=self.is_half,
                     device=self.device,
+                    is_half=self.is_half,
                 )
-            f0 = self.model_rmvpe.infer_from_audio(x, thred=0.03)
-
-            if "privateuseone" in str(self.device):  # clean ortruntime memory
-                del self.model_rmvpe.model
-                del self.model_rmvpe
-                logger.info("Cleaning ortruntime memory")
-
+            else:
+                self.f0_extractors[method] = FCPEExtractor(self.device)
+        f0 = resize_f0(self.f0_extractors[method].compute(x), p_len).astype(np.float64)
+        if "privateuseone" in str(self.device) and method == "rmvpe":  # free DirectML memory
+            del self.f0_extractors[method]
         f0 *= pow(2, f0_up_key / 12)
         # with open("test.txt","w")as f:f.write("\n".join([str(i)for i in f0.tolist()]))
         tf0 = self.sr // self.window  # 每秒f0点数

@@ -48,7 +48,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
             with gr.Row():
                 with gr.Column():
                     with gr.Row():
-                        dropbox = gr.File(label="Drop your audio here & hit the Reload button.")
+                        dropbox = gr.Audio(label="Drop your audio here & hit the Reload button.")
                     with gr.Row():
                         record_button=gr.Audio(sources="microphone", label="OR Record audio.", type="filepath")
                     with gr.Row():
@@ -93,9 +93,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                     with gr.Accordion("General Settings", open=False):
                         f0method0 = gr.Radio(
                             label="Method",
-                            choices=["pm", "harvest", "crepe", "rmvpe"]
-                            if config.dml == False
-                            else ["pm", "harvest", "rmvpe"],
+                            choices=["rmvpe"]
                             value="rmvpe",
                             interactive=True,
                         )
@@ -227,7 +225,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
             )
             with gr.Row():
                 uvr_input_dir = gr.Textbox(label="Input folder", value="audios")
-                uvr_upload = gr.File(label="Or upload tracks", file_count="multiple")
+                uvr_upload = gr.Audio(label="Or upload tracks", file_count="multiple")
             with gr.Row():
                 uvr_vocal_dir = gr.Textbox(label="Vocals output folder", value="output/uvr5_vocals")
                 uvr_ins_dir = gr.Textbox(label="Instrumentals output folder", value="output/uvr5_ins")

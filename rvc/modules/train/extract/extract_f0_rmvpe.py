@@ -1,6 +1,7 @@
 import os
 import sys
 import traceback
+from rvc.lib.audio import load_audio
 
 
 now_dir = os.getcwd()
@@ -9,7 +10,6 @@ import logging
 
 import numpy as np
 
-from rvc.lib.audio import load_audio
 
 logging.getLogger("numba").setLevel(logging.WARNING)
 

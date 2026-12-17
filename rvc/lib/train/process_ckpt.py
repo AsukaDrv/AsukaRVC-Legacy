@@ -51,7 +51,7 @@ def savee(ckpt, sr, if_f0, name, epoch, version, hps):
 def show_info(path):
     try:
         a = torch.load(path, map_location="cpu", weights_only=False)
-        return "模型信息:%s\n采样率:%s\n模型是否输入音高引导:%s\n版本:%s" % (
+        return "模型信息:%s\nsample rate:%s\n模型是否输入音高引导:%s\n版本:%s" % (
             a.get("info", "None"),
             a.get("sr", "None"),
             a.get("f0", "None"),

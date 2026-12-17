@@ -47,8 +47,8 @@ The first run needs the pretrained models. Run `python rvc/tools/download_models
 ```
 .
 ├── install.sh / install.bat   # entry points, delegate to pkg/
-├── pkg/                       # dependency manifest and real installers
-│   ├── requirements.txt
+├── requirements.txt           # dependency list, read by the installers
+├── pkg/                       # installer scripts
 │   ├── install.sh
 │   └── install.bat
 ├── demo.py                    # web UI entry point

@@ -11,7 +11,7 @@
 
 ## 2. Install the dependencies
 
-You do not need to pass `-r requirements.txt` yourself. The installers read the dependency list from `pkg/requirements.txt`.
+You do not need to pass `-r requirements.txt` yourself. The installers read the dependency list from `requirements.txt`.
 
 | OS | Command |
 | --- | --- |
@@ -32,7 +32,7 @@ If you prefer to manage the environment yourself:
 ```bash
 uv venv --python 3.13 .venv
 source .venv/bin/activate
-uv pip install -r pkg/requirements.txt
+uv pip install -r requirements.txt
 ```
 
 ## 3. Download the pretrained models

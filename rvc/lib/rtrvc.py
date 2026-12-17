@@ -32,8 +32,8 @@ def printt(strr, *args):
         print(strr % args)
 
 
-# config.device=torch.device("cpu")########强制cpu测试
-# config.is_half=False########强制cpu测试
+# config.device=torch.device("cpu")########force CPU for testing
+# config.is_half=False########force CPU for testing
 class RVC:
     def __init__(
         self,
@@ -48,14 +48,14 @@ class RVC:
         last_rvc=None,
     ) -> None:
         """
-        初始化
+        Initialize
         """
         try:
             # global config
             self.config = config
             self.inp_q = inp_q
             self.opt_q = opt_q
-            # device="cpu"########强制cpu测试
+            # device="cpu"########force CPU for testing
             self.device = config.device
             self.f0_up_key = key
             self.f0_min = 50

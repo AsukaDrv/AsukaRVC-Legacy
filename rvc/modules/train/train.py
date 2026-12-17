@@ -283,10 +283,10 @@ def run(rank, n_gpus, hps, logger: logging.Logger):
         net_g = DDP(net_g)
         net_d = DDP(net_d)
 
-    try:  # 如果能加载自动resume
+    try:  # resume automatically if loading succeeds
         _, _, _, epoch_str = utils.load_checkpoint(
             utils.latest_checkpoint_path(hps.model_dir, "D_*.pth"), net_d, optim_d
-        )  # D多半加载没事
+        )  # D usually loads fine
         if rank == 0:
             logger.info("Loaded discriminator checkpoint")
         # _, _, _, epoch_str = utils.load_checkpoint(utils.latest_checkpoint_path(hps.model_dir, "G_*.pth"), net_g, optim_g,load_opt=0)
@@ -300,7 +300,7 @@ def run(rank, n_gpus, hps, logger: logging.Logger):
             )
         # epoch_str = 1
         # global_step = 0
-    except:  # 如果首次不能加载，加载pretrain
+    except:  # if the first load fails, load the pretrained weights
         # traceback.print_exc()
         epoch_str = 1
         global_step = 0
@@ -312,11 +312,11 @@ def run(rank, n_gpus, hps, logger: logging.Logger):
             if hasattr(net_g, "module"):
                 msg = net_g.module.load_state_dict(
                     torch.load(hps.pretrainG, map_location="cpu", weights_only=False)["model"]
-                )  ##测试不加载优化器
+                )  ##test: do not load the optimizer
             else:
                 msg = net_g.load_state_dict(
                     torch.load(hps.pretrainG, map_location="cpu", weights_only=False)["model"]
-                )  ##测试不加载优化器
+                )  ##test: do not load the optimizer
             if rank == 0:
                 logger.info(msg)
         if hps.pretrainD != "":

@@ -354,7 +354,7 @@ class SineGen(torch.nn.Module):
                 )  # idx + 2: the (idx+1)-th overtone, (idx+2)-th harmonic
             rad_values = (
                 f0_buf / self.sampling_rate
-            ) % 1  ###%1意味着n_har的乘积无法后处理优化
+            ) % 1  ###%1 means the n_har product cannot be optimised in post-processing
             rand_ini = torch.rand(
                 f0_buf.shape[0], f0_buf.shape[2], device=f0_buf.device
             )
@@ -362,7 +362,7 @@ class SineGen(torch.nn.Module):
             rad_values[:, 0, :] = rad_values[:, 0, :] + rand_ini
             tmp_over_one = torch.cumsum(
                 rad_values, 1
-            )  # % 1  #####%1意味着后面的cumsum无法再优化
+            )  # % 1  #####%1 means the following cumsum cannot be optimised further
             tmp_over_one *= upp
             tmp_over_one = F.interpolate(
                 tmp_over_one.transpose(2, 1),

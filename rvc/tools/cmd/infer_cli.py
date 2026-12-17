@@ -31,6 +31,7 @@ def arg_parse() -> tuple:
     parser.add_argument("--resample_sr", type=int, default=0, help="resample sr")
     parser.add_argument("--rms_mix_rate", type=float, default=1, help="rms mix rate")
     parser.add_argument("--protect", type=float, default=0.33, help="protect")
+    parser.add_argument("--high_register", action="store_true", help="RMVPE High Register (raise pitch ceiling to 1800 Hz)")
 
     args = parser.parse_args()
     sys.argv = sys.argv[:1]
@@ -59,6 +60,7 @@ def main():
         args.resample_sr,
         args.rms_mix_rate,
         args.protect,
+        high_register=args.high_register,
     )
     wavfile.write(args.opt_path, wav_opt[0], wav_opt[1])
 

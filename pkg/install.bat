@@ -1,11 +1,11 @@
 @echo off
 REM AsukaRVC Legacy installer for Windows.
-REM Dependencies live in pkg\requirements.txt, so you never have to pass -r yourself.
+REM Dependencies live in requirements.txt, so you never have to pass -r yourself.
 REM Usage (from the project root):  install.bat   or   pkg\install.bat
 
 cd /d "%~dp0.."
 set PYTHON_VERSION=3.13
-set REQUIREMENTS=pkg\requirements.txt
+set REQUIREMENTS=requirements.txt
 
 where uv >nul 2>nul
 if errorlevel 1 (

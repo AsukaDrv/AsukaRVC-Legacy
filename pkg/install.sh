@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # AsukaRVC Legacy installer for Linux and macOS.
-# Dependencies live in pkg/requirements.txt, so you never have to pass -r yourself.
+# Dependencies live in requirements.txt, so you never have to pass -r yourself.
 # Usage (from the project root):  ./install.sh   or   pkg/install.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 PYTHON_VERSION="3.13"
-REQUIREMENTS="pkg/requirements.txt"
+REQUIREMENTS="requirements.txt"
 
 if ! command -v uv >/dev/null 2>&1; then
     echo "uv is not installed. Install it first:"

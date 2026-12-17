@@ -27,12 +27,9 @@ The UI uses a custom Gradio theme (`rvc/lib/ui_theme.py`). The palette is pale s
 
 ## Installer in pkg/
 
-All dependencies are listed in `pkg/requirements.txt`. The installers in `pkg/` read that file, so you never need `pip install -r`. The root `install.sh` and `install.bat` only forward to the installers in `pkg/`.
+All dependencies are listed in `requirements.txt`. The installers in `pkg/` read that file, so you never need `pip install -r`. The root `install.sh` and `install.bat` only forward to the installers in `pkg/`.
 
 ## Vocal separation (UVR5)
 
 Separates vocals from the instrumental using the models listed in the UVR5 tab. Results are saved to the folder you choose.
 
-## Screenshots
-
-The web UI screenshots belong in `docs/screenshots/`. Capture them with `python demo.py` and save them there. Each screenshot should show the Inference tab with the High Register option visible.

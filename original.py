@@ -55,7 +55,7 @@ vc = VC(config)
 
 i18n = I18nAuto()
 logger.info(i18n)
-# 判断是否有能用来训练和加速推理的N卡
+# Check whether an NVIDIA GPU is available for training and faster inference
 ngpu = torch.cuda.device_count()
 gpu_infos = []
 mem = []
@@ -91,7 +91,7 @@ if torch.cuda.is_available() or ngpu != 0:
             ]
         ):
             # A10#A100#V100#A40#P40#M40#K80#A4500
-            if_gpu_ok = True  # 至少有一张能用的N卡
+            if_gpu_ok = True  # at least one usable NVIDIA GPU
             gpu_infos.append("%s\t%s" % (i, gpu_name))
             mem.append(
                 int(
@@ -192,8 +192,8 @@ def if_done(done, p):
 
 def if_done_multi(done, ps):
     while 1:
-        # poll==None代表进程未结束
-        # 只要有一个进程未结束都不停
+        # poll() == None means the process has not exited yet
+        # keep waiting while any process is still running
         flag = 1
         for p in ps:
             if p.poll() is None:
@@ -222,7 +222,7 @@ def preprocess_dataset(trainset_dir, exp_dir, sr, n_p):
     logger.info("Execute: " + cmd)
     # , stdin=PIPE, stdout=PIPE,stderr=PIPE,cwd=now_dir
     p = Popen(cmd, shell=True)
-    # 煞笔gr, popen read都非得全跑完了再一次性读取, 不用gr就正常读一句输出一句;只能额外弄出一个文本流定时读
+    # Gradio and Popen only return after the process finishes, so read the output stream periodically in a separate thread
     done = [False]
     threading.Thread(
         target=if_done,
@@ -266,7 +266,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
             p = Popen(
                 cmd, shell=True, cwd=now_dir
             )  # , stdin=PIPE, stdout=PIPE,stderr=PIPE
-            # 煞笔gr, popen read都非得全跑完了再一次性读取, 不用gr就正常读一句输出一句;只能额外弄出一个文本流定时读
+            # Gradio and Popen only return after the process finishes, so read the output stream periodically in a separate thread
             done = [False]
             threading.Thread(
                 target=if_done,
@@ -298,7 +298,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
                         cmd, shell=True, cwd=now_dir
                     )  # , shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, cwd=now_dir
                     ps.append(p)
-                # 煞笔gr, popen read都非得全跑完了再一次性读取, 不用gr就正常读一句输出一句;只能额外弄出一个文本流定时读
+                # Gradio and Popen only return after the process finishes, so read the output stream periodically in a separate thread
                 done = [False]
                 threading.Thread(
                     target=if_done_multi,  #
@@ -334,7 +334,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
             log = f.read()
         logger.info(log)
         yield log
-    # 对不同part分别开多进程
+    # start one process per part
     """
     n_part=int(sys.argv[1])
     i_part=int(sys.argv[2])
@@ -364,7 +364,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
             cmd, shell=True, cwd=now_dir
         )  # , shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, cwd=now_dir
         ps.append(p)
-    # 煞笔gr, popen read都非得全跑完了再一次性读取, 不用gr就正常读一句输出一句;只能额外弄出一个文本流定时读
+    # Gradio and Popen only return after the process finishes, so read the output stream periodically in a separate thread
     done = [False]
     threading.Thread(
         target=if_done_multi,
@@ -468,7 +468,7 @@ def click_train(
     if_save_every_weights18,
     version19,
 ):
-    # 生成filelist
+    # generate filelist
     exp_dir = os.path.join(now_dir, "logs", exp_dir1)
     os.makedirs(exp_dir, exist_ok=True)
     gt_wavs_dir = os.path.join(exp_dir, "0_gt_wavs")
@@ -535,7 +535,7 @@ def click_train(
     with open(os.path.join(exp_dir, "filelist.txt"), "w") as f:
         f.write("\n".join(opt))
     logger.debug("Write filelist done")
-    # 生成config#无需生成config
+    # generate config (not needed here)
     # cmd = python_cmd + " train_nsf_sim_cache_sid_load_pretrain.py -e mi-test -sr 40k -f0 1 -bs 4 -g 0 -te 10 -se 5 -pg pretrained/f0G40k.pth -pd pretrained/f0D40k.pth -l 1 -c 0"
     logger.info("Use gpus: %s", str(gpus16))
     if pretrained_G14 == "":
@@ -728,11 +728,11 @@ def train1key(
         infos.append(strr)
         return "\n".join(infos)
 
-    # step1:处理数据
+    # step1: process data
     yield get_info_str(i18n("step1:正在处理数据"))
     [get_info_str(_) for _ in preprocess_dataset(trainset_dir4, exp_dir1, sr2, np7)]
 
-    # step2a:提取音高
+    # step2a: extract pitch
     yield get_info_str(i18n("step2:正在提取音高&正在提取特征"))
     [
         get_info_str(_)
@@ -741,7 +741,7 @@ def train1key(
         )
     ]
 
-    # step3a:训练模型
+    # step3a: train model
     yield get_info_str(i18n("step3a:正在训练模型"))
     click_train(
         exp_dir1,
@@ -763,7 +763,7 @@ def train1key(
         i18n("训练结束, 您可查看控制台训练日志或实验文件夹下的train.log")
     )
 
-    # step3b:训练索引
+    # step3b: train index
     [get_info_str(_) for _ in train_index(exp_dir1, version19)]
     yield get_info_str(i18n("全流程结束！"))
 

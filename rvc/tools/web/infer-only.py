@@ -40,16 +40,16 @@ for root, dirs, files in os.walk(index_root, topdown=False):
 app = gr.Blocks()
 with app:
     with gr.Tabs():
-        with gr.TabItem("在线demo"):
+        with gr.TabItem("online demo"):
             gr.Markdown(value="""
-                RVC 在线demo
+                RVC online demo
                 """)
             sid = gr.Dropdown(label=i18n("推理音色"), choices=sorted(names))
             with gr.Column():
                 spk_item = gr.Slider(minimum=0,maximum=2333,step=1,label=i18n("请选择说话人id"),value=0,visible=False,interactive=True)
             sid.change(fn=vc.get_vc, inputs=[sid], outputs=[spk_item])
             gr.Markdown(value=i18n("男转女推荐+12key, 女转男推荐-12key, 如果音域爆炸导致音色失真也可以自己调整到合适音域. "))
-            vc_input3 = gr.Audio(label="上传音频（长度小于90秒）")
+            vc_input3 = gr.Audio(label="Upload audio (under 90 seconds)")
             vc_transform0 = gr.Number(label=i18n("变调(整数, 半音数量, 升八度12降八度-12)"), value=0)
             f0method0 = gr.Radio(label="F0 extraction method",choices=["rmvpe", "fcpe"],value="rmvpe",interactive=True)
             with gr.Column():

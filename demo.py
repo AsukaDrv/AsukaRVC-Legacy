@@ -94,6 +94,10 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
                 f0_file = gr.File(label="F0 Path", visible=False)
             with gr.Row():
                 vc_output1 = gr.Textbox(label="Information", placeholder="Welcome!",visible=False)
+                # Position 8 in vc.vc_single's inputs is an unused int (3), which Gradio
+                # rejects because every input must be a Gradio component. Wrap it in a
+                # hidden gr.Number component so the call signature is preserved.
+                unused_f0_up_key = gr.Number(value=3, visible=False)
                 but0.click(
                     vc.vc_single,  
                     [
@@ -105,7 +109,7 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
                         file_index1,
                         file_index2,
                         index_rate1,
-                        3,  # unused by rmvpe and fcpe; kept for the call signature
+                        unused_f0_up_key,  # unused by rmvpe and fcpe; kept for the call signature
                         resample_sr0,
                         rms_mix_rate0,
                         protect0,

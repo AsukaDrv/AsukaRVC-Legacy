@@ -29,7 +29,6 @@ class VC:
         self.cpt = None
         self.version = None
         self.if_f0 = None
-        self.version = None
         self.hubert_model = None
 
         self.config = config
@@ -55,15 +54,12 @@ class VC:
         if sid == "" or sid == []:
             if (
                 self.hubert_model is not None
-            ):  # 考虑到轮询, 需要加个判断看是否 sid 是由有模型切换到无模型的
+            ):  # Check whether sid switched from a loaded model to none (polling case)
                 logger.info("Clean model cache")
-                del (self.net_g, self.n_spk, self.hubert_model, self.tgt_sr)  # ,cpt
-                self.hubert_model = self.net_g = self.n_spk = self.hubert_model = (
-                    self.tgt_sr
-                ) = None
+                self.net_g = self.n_spk = self.hubert_model = self.tgt_sr = None
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
-                ###楼下不这么折腾清理不干净
+                # Without this full reset below, cleanup is not complete
                 self.if_f0 = self.cpt.get("f0", 1)
                 self.version = self.cpt.get("version", "v1")
                 if self.version == "v1":
@@ -158,6 +154,7 @@ class VC:
         resample_sr,
         rms_mix_rate,
         protect,
+        high_register=False,
     ):
         if input_audio_path is None:
             return "You need to upload an audio", None
@@ -184,7 +181,7 @@ class VC:
             elif file_index2:
                 file_index = file_index2
             else:
-                file_index = ""  # 防止小白写错，自动帮他替换掉
+                file_index = ""  # Guard against users who leave the index path empty
 
             audio_opt = self.pipeline.pipeline(
                 self.hubert_model,
@@ -205,6 +202,7 @@ class VC:
                 self.version,
                 protect,
                 f0_file,
+                high_register=bool(high_register),
             )
             if self.tgt_sr != resample_sr >= 16000:
                 tgt_sr = resample_sr
@@ -245,7 +243,7 @@ class VC:
         try:
             dir_path = (
                 dir_path.strip(" ").strip('"').strip("\n").strip('"').strip(" ")
-            )  # 防止小白拷路径头尾带了空格和"和回车
+            )  # Strip spaces, quotes and newlines that users paste around paths
             opt_root = opt_root.strip(" ").strip('"').strip("\n").strip('"').strip(" ")
             os.makedirs(opt_root, exist_ok=True)
             try:

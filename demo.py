@@ -3,6 +3,7 @@ import shutil, glob, os, logging
 from easyfuncs import download_from_url, CachedModels
 from rvc.modules.uvr5.modules import uvr, list_uvr5_models
 from rvc.modules.uvr5 import catalog as uvr_catalog
+from rvc.lib.ui_theme import REI_CSS, rei_theme
 def configure_logging_libs(debug=False):
     modules = [
       "numba",
@@ -23,9 +24,9 @@ configure_logging_libs()
 os.makedirs("dataset",exist_ok=True)
 model_library = CachedModels()
 
-with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue="zinc")) as app:
+with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
     with gr.Row():
-        gr.HTML("<img  src='file=a.png' alt='image'>")
+        gr.HTML("<img src='file=assets/images/a.png' alt='AsukaRVC'>")
     with gr.Tabs():
         with gr.TabItem("Inference"):
             with gr.Row():
@@ -66,6 +67,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                     vc_output2 = gr.Audio(label="Output")
                     with gr.Accordion("General Settings", open=False):
                         f0method0 = gr.Radio(label="Method",choices=["rmvpe","fcpe"],value="rmvpe",interactive=True)
+                        high_register0 = gr.Checkbox(label="RMVPE High Register (raise the pitch ceiling for high-pitched voices)",value=False,interactive=True)
                         resample_sr0 = gr.Slider(minimum=0,maximum=48000,label="Resample",value=0,step=1,interactive=True,visible=False)
                         rms_mix_rate0 = gr.Slider(minimum=0,maximum=1,label="Volume Normalization",value=0,interactive=True)
                         protect0 = gr.Slider(minimum=0,maximum=0.5,label="Breathiness Protection (0 is enabled, 0.5 is disabled)",value=0.33,step=0.01,interactive=True)
@@ -107,6 +109,7 @@ with gr.Blocks(title="🔊",theme=gr.themes.Base(primary_hue="rose",neutral_hue=
                         resample_sr0,
                         rms_mix_rate0,
                         protect0,
+                        high_register0,
                     ],
                     [vc_output1, vc_output2],
                     api_name="infer_convert",

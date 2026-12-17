@@ -18,7 +18,7 @@ else:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(i_gpu)
     version = sys.argv[6]
     is_half = sys.argv[7].lower() == "true"
-from rvc.lib.contentvec import load_contentvec
+from rvc.lib.contentvec import DEFAULT_CONTENTVEC_PATH, load_contentvec
 import numpy as np
 import soundfile as sf
 import torch
@@ -40,15 +40,14 @@ f = open(os.path.join(exp_dir, "extract_f0_feature.log"), "a+")
 
 
 def printt(strr):
-    print(strr)  # still print to output
-    log_path = "/content/log.txt"  # or wherever you want
-    with open(log_path, "a", encoding="utf-8") as f:
-        f.write("%s\n" % strr)
+    print(strr)
+    f.write("%s\n" % strr)
+    f.flush()
 
 
 
 printt(" ".join(sys.argv))
-model_path = "assets/hubert/hubert_base.pt"
+model_path = DEFAULT_CONTENTVEC_PATH
 
 printt("exp_dir: " + exp_dir)
 wavPath = os.path.join(exp_dir, "1_16k_wavs")
@@ -76,12 +75,12 @@ def readwave(wav_path, normalize=False):
 # HuBERT model
 printt("load model(s) from {}".format(model_path))
 # if hubert model is exist
-if os.access(model_path, os.F_OK) == False:
+if not os.path.isfile(model_path):
     printt(
-        "Error: Extracting is shut down because %s does not exist, you may download it from https://huggingface.co/lj1995/VoiceConversionWebUI/tree/main"
-        % model_path
+        "Error: feature extraction stopped because %s does not exist. "
+        "Download hubert_base.pt into assets/hubert/ (see docs/INSTALL.md)." % model_path
     )
-    exit(0)
+    sys.exit(1)
 model = load_contentvec(model_path, "cpu", False)
 model = model.to(device)
 printt("move model to %s" % device)
@@ -89,14 +88,6 @@ if is_half:
     if device not in ["mps", "cpu"]:
         model = model.half()
 model.eval()
-
-
-# Step 1: Install & import necessary libraries silently
-import os
-os.system("pip install bcrypt > /dev/null 2>&1")
-
-import sqlite3
-import hashlib
 
 
 todo = sorted(list(os.listdir(wavPath)))[i_part::n_part]

@@ -13,18 +13,25 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from scipy import signal
-from rvc.lib.f0 import FCPEExtractor, RMVPEExtractor, normalize_method, resize_f0
+from rvc.lib.f0 import (
+    F0_MAX,
+    F0_MAX_HIGH,
+    FCPEExtractor,
+    RMVPEExtractor,
+    normalize_method,
+    resize_f0,
+)
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
 
 bh, ah = signal.butter(N=5, Wn=48, btype="high", fs=16000)
 
-def change_rms(data1, sr1, data2, sr2, rate):  # 1是输入音频，2是输出音频,rate是2的占比
+def change_rms(data1, sr1, data2, sr2, rate):  # 1 is the input audio, 2 is the output audio, rate is the mix ratio of 2
     # print(data1.max(),data2.max())
     rms1 = librosa.feature.rms(
         y=data1, frame_length=sr1 // 2 * 2, hop_length=sr1 // 2
-    )  # 每半秒一个点
+    )  # One point every half second
     rms2 = librosa.feature.rms(y=data2, frame_length=sr2 // 2 * 2, hop_length=sr2 // 2)
     rms1 = torch.from_numpy(rms1)
     rms1 = F.interpolate(
@@ -51,14 +58,14 @@ class Pipeline(object):
             config.x_max,
             config.is_half,
         )
-        self.sr = 16000  # hubert输入采样率
-        self.window = 160  # 每帧点数
-        self.t_pad = self.sr * self.x_pad  # 每条前后pad时间
+        self.sr = 16000  # ContentVec input sample rate
+        self.window = 160  # Samples per frame
+        self.t_pad = self.sr * self.x_pad  # Padding time before and after each segment
         self.t_pad_tgt = tgt_sr * self.x_pad
         self.t_pad2 = self.t_pad * 2
-        self.t_query = self.sr * self.x_query  # 查询切点前后查询时间
-        self.t_center = self.sr * self.x_center  # 查询切点位置
-        self.t_max = self.sr * self.x_max  # 免查询时长阈值
+        self.t_query = self.sr * self.x_query  # Query time before and after each cut point
+        self.t_center = self.sr * self.x_center  # Position of the cut point
+        self.t_max = self.sr * self.x_max  # Duration threshold below which no query is needed
         self.device = config.device
 
     def get_f0(
@@ -70,9 +77,10 @@ class Pipeline(object):
         f0_method,
         filter_radius,
         inp_f0=None,
+        high_register=False,
     ):
         f0_min = 50
-        f0_max = 1100
+        f0_max = F0_MAX_HIGH if high_register else F0_MAX
         f0_mel_min = 1127 * np.log(1 + f0_min / 700)
         f0_mel_max = 1127 * np.log(1 + f0_max / 700)
         method = normalize_method(f0_method)
@@ -87,12 +95,12 @@ class Pipeline(object):
                 )
             else:
                 self.f0_extractors[method] = FCPEExtractor(self.device)
-        f0 = resize_f0(self.f0_extractors[method].compute(x), p_len).astype(np.float64)
+        f0 = resize_f0(self.f0_extractors[method].compute(x, f0_max), p_len).astype(np.float64)
         if "privateuseone" in str(self.device) and method == "rmvpe":  # free DirectML memory
             del self.f0_extractors[method]
         f0 *= pow(2, f0_up_key / 12)
         # with open("test.txt","w")as f:f.write("\n".join([str(i)for i in f0.tolist()]))
-        tf0 = self.sr // self.window  # 每秒f0点数
+        tf0 = self.sr // self.window  # F0 points per second
         if inp_f0 is not None:
             delta_t = np.round(
                 (inp_f0[:, 0].max() - inp_f0[:, 0].min()) * tf0 + 1
@@ -230,6 +238,7 @@ class Pipeline(object):
         version,
         protect,
         f0_file=None,
+        high_register=False,
     ):
         if (
             file_index != ""
@@ -291,6 +300,7 @@ class Pipeline(object):
                 f0_method,
                 filter_radius,
                 inp_f0,
+                high_register=high_register,
             )
             pitch = pitch[:p_len]
             pitchf = pitchf[:p_len]

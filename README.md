@@ -8,17 +8,33 @@ AsukaRVC Legacy is a Retrieval-based Voice Conversion (RVC) project built on the
 - **Two pitch methods**: RMVPE (default) and FCPE.
 - **RMVPE High Register**: a toggle that raises the pitch ceiling for high-pitched voices.
 - **Rei Ayanami inspired web UI theme** (silver-blue and crimson).
-- **Preinstalled packages**: the release ships with Python and all dependencies in `pkg/`.
+- **One-command installer**: dependencies are managed in `pkg/`, so you never run `pip install -r` yourself.
 
 See [docs/FEATURES.md](docs/FEATURES.md) for details.
 
 ## Quick start
 
-1. Download all `AsukaRVC-Legacy-windows-x64.7z.*` parts from the Releases page.
-2. Extract the `.001` file with 7-Zip.
-3. Double-click `run.bat`.
+Requirements: Python 3.13 (uv can install it for you), ffmpeg on your PATH, and an NVIDIA GPU with CUDA for training (CPU inference works but is slow).
 
-Python and all packages are already inside `pkg/python`. Nothing needs to be installed with pip. You still need ffmpeg on your PATH and the pretrained models (see [docs/INSTALL.md](docs/INSTALL.md)).
+Linux and macOS:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh   # only once, if uv is not installed
+./install.sh
+source .venv/bin/activate
+python demo.py
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"   # only once
+install.bat
+.venv\Scripts\activate
+python demo.py
+```
+
+The first run needs the pretrained models. Run `python rvc/tools/download_models.py` (see [docs/INSTALL.md](docs/INSTALL.md)).
 
 ## Documentation
 
@@ -30,11 +46,11 @@ Python and all packages are already inside `pkg/python`. Nothing needs to be ins
 
 ```
 .
-├── run.bat / run.sh           # start the app
-├── requirements.txt           # build input for pkg/build.py
-├── pkg/
-│   ├── build.py               # builds the runtime (maintainers only)
-│   └── python/                # preinstalled Python and packages
+├── install.sh / install.bat   # entry points, delegate to pkg/
+├── requirements.txt           # dependency list, read by the installers
+├── pkg/                       # installer scripts
+│   ├── install.sh
+│   └── install.bat
 ├── demo.py                    # web UI entry point
 ├── original.py                # legacy helpers used by demo.py
 ├── easyfuncs.py / playground.py / easy_sync.py

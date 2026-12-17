@@ -2,19 +2,37 @@
 
 ## 1. Prerequisites
 
-- **ffmpeg** on your PATH.
-- **NVIDIA GPU with CUDA** (recommended for training).
+- **Python 3.13.** uv downloads it automatically if it is missing.
+- **uv**, the fast Python package manager. Install it once:
+  - Linux and macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+  - Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+- **ffmpeg** on your PATH. It is used to read and write audio formats.
+- **NVIDIA GPU with CUDA** (recommended for training). CPU inference works but is slow.
 
-## 2. Get the preinstalled package
+## 2. Install the dependencies
 
-Download the archive from the Releases page and extract it. All packages are already in `pkg/python`. Start the app with `run.bat`.
+You do not need to pass `-r requirements.txt` yourself. The installers read the dependency list from `requirements.txt`.
 
-### For maintainers
+| OS | Command |
+| --- | --- |
+| Linux / macOS | `./install.sh` |
+| Windows | `install.bat` |
 
-Build on the target OS (Windows or Linux): install uv, run the command below, then compress the whole project folder (including `pkg/python`) and share it, for example on the Releases page.
+Both create a virtual environment in `.venv/` and install everything into it.
+
+Activate the environment before running anything:
+
+- Linux / macOS: `source .venv/bin/activate`
+- Windows: `.venv\Scripts\activate`
+
+### Manual install (advanced)
+
+If you prefer to manage the environment yourself:
 
 ```bash
-uv run --no-project pkg/build.py
+uv venv --python 3.13 .venv
+source .venv/bin/activate
+uv pip install -r requirements.txt
 ```
 
 ## 3. Download the pretrained models
@@ -31,7 +49,7 @@ The app needs these files:
 Download them automatically:
 
 ```bash
-pkg\python\python.exe rvc\tools\download_models.py
+python rvc/tools/download_models.py
 ```
 
 Every file is checked against the SHA-256 hash in `.env`. A file with a mismatched hash is rejected, so a corrupted download never loads silently.
@@ -41,13 +59,14 @@ Without `hubert_base.pt` the app cannot extract features, and it will say so cle
 ## 4. Start the web UI
 
 ```bash
-run.bat
+python demo.py
 ```
 
 The UI opens in your browser. Use `--help` or check `config.py` for the port and browser options.
 
 ## Troubleshooting
 
-- **`ContentVec checkpoint not found`**: run `pkg\python\python.exe rvc\tools\download_models.py`, or place `hubert_base.pt` in `assets/hubert/` by hand.
+- **`ContentVec checkpoint not found`**: run `python rvc/tools/download_models.py`, or place `hubert_base.pt` in `assets/hubert/` by hand.
+- **`uv: command not found`**: install uv first (see section 1).
 - **Out of memory on GPU**: lower the batch size during training, or use CPU for inference.
 - **Model not listed in the dropdown**: put the `.pth` file in `assets/weights/`, and the matching `.index` file in `logs/` or `assets/indices/`.

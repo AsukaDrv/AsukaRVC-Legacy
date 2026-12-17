@@ -27,7 +27,7 @@ The UI uses a custom Gradio theme (`rvc/lib/ui_theme.py`). The palette is pale s
 
 ## Installer in pkg/
 
-The release package ships with every dependency preinstalled in `pkg/python`, so you never run pip. `requirements.txt` is only the build input for `pkg/build.py`.
+All dependencies are listed in `requirements.txt`. The installers in `pkg/` read that file, so you never need `pip install -r`. The root `install.sh` and `install.bat` only forward to the installers in `pkg/`.
 
 ## Vocal separation (UVR5)
 

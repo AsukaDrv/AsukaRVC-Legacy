@@ -1,5 +1,5 @@
 # AsukaRVC Legacy - requirements for Python 3.13+
-# Build input for pkg/build.py. End users do not need this file.
+# Install with:  pip install -r requirements.txt
 # Note: fairseq and PyAV (av) are no longer needed. ContentVec is built in (rvc/lib/contentvec.py).
 
 pip>=24.0

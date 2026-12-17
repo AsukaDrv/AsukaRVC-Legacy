@@ -26,6 +26,3 @@ rmvpe.pt
 /assets/weights/*
 ffmpeg.*
 ffprobe.*
-# Preinstalled runtime (shipped through Releases, too large for git)
-/pkg/python/
-/pkg/.staging/

@@ -8,7 +8,7 @@ AsukaRVC Legacy is a Retrieval-based Voice Conversion (RVC) project built on the
 - **Two pitch methods**: RMVPE (default) and FCPE.
 - **RMVPE High Register**: a toggle that raises the pitch ceiling for high-pitched voices.
 - **Rei Ayanami inspired web UI theme** (silver-blue and crimson).
-- **One-command installer**: dependencies are managed in `pkg/`, so you never run `pip install -r` yourself.
+- **One-command installer**: the install script handles dependencies, so you never run `pip install -r` yourself.
 
 See [docs/FEATURES.md](docs/FEATURES.md) for details.
 
@@ -46,11 +46,8 @@ The first run needs the pretrained models. Run `python rvc/tools/download_models
 
 ```
 .
-├── install.sh / install.bat   # entry points, delegate to pkg/
+├── install.sh / install.bat   # installers
 ├── requirements.txt           # dependency list, read by the installers
-├── pkg/                       # installer scripts
-│   ├── install.sh
-│   └── install.bat
 ├── demo.py                    # web UI entry point
 ├── original.py                # legacy helpers used by demo.py
 ├── easyfuncs.py / playground.py / easy_sync.py

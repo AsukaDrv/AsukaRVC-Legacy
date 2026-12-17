@@ -25,9 +25,9 @@ The option is available in the web UI, and the `f0_max` value is also exposed by
 
 The UI uses a custom Gradio theme (`rvc/lib/ui_theme.py`). The palette is pale silver-blue for the panels and a crimson accent for buttons, sliders and the selected tab. Dark mode uses a deep navy background with a brighter crimson accent. Everything is set through CSS variables, so you can change the look without touching the Python code.
 
-## Installer in pkg/
+## Installer
 
-All dependencies are listed in `requirements.txt`. The installers in `pkg/` read that file, so you never need `pip install -r`. The root `install.sh` and `install.bat` only forward to the installers in `pkg/`.
+All dependencies are listed in `requirements.txt`. `install.sh` and `install.bat` read that file, so you never need to run `pip install -r` yourself.
 
 ## Vocal separation (UVR5)
 

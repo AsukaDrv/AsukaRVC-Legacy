@@ -5,7 +5,8 @@ Downloads:
     - The original RVC v2 pretrained generators and discriminators (assets/pretrained_v2)
 
 Every file is checked against the SHA-256 in .env when one is listed there.
-Each model has several sources: they are tried in order and the first download
+Models come from the Asukaa02/VC-bucket Hugging Face bucket first. Each model
+has several sources: they are tried in order and the first download
 whose checksum matches is kept. A download that does not match (a different
 build of the file, a web page or a Git LFS pointer instead of the model, or a
 cut-off transfer) is removed and the next source is tried, so a broken file is
@@ -34,22 +35,23 @@ logger = get_logger(__name__)
 
 ASSETS_DIR = os.path.join(ROOT_DIR, "assets")
 
-# The checksums in .env are those of the original RVC files, so the official
-# repository comes first; the mirror is the fallback.
-OFFICIAL = "https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main"
+# Our own storage bucket is the main source (the official RVC repository is
+# deliberately not used: it rate-limits and bans Colab). The older mirror stays
+# as a fallback.
+BUCKET = "https://huggingface.co/buckets/Asukaa02/VC-bucket/resolve"
 MIRROR = "https://huggingface.co/Rejekts/project/resolve/main"
 
 # (relative path in assets, download urls in order of preference, checksum key in .env)
 BASE_MODELS = [
     (
         "rmvpe/rmvpe.pt",
-        [OFFICIAL + "/rmvpe.pt", MIRROR + "/rmvpe.pt"],
+        [BUCKET + "/rmvpe.pt?download=true", MIRROR + "/rmvpe.pt"],
         "sha256_rmvpe_pt",
     ),
     (
         "contentvec/contentvec_base.pt",
         # Hosted under its original name; it is saved locally as contentvec_base.pt.
-        [OFFICIAL + "/hubert_base.pt", MIRROR + "/hubert_base.pt"],
+        [BUCKET + "/hubert_base.pt?download=true", MIRROR + "/hubert_base.pt"],
         "sha256_contentvec_base_pt",
     ),
 ]
@@ -57,8 +59,8 @@ BASE_MODELS = [
 _pretrained_override = os.environ.get("RVC_PRETRAINED_BASE_URL") or os.environ.get("RVC_PRETRAINED_V2_BASE")
 PRETRAINED_V2_BASES = [_pretrained_override.rstrip("/")] if _pretrained_override else []
 PRETRAINED_V2_BASES += [
+    BUCKET + "/pretrained_v2",
     "https://huggingface.co/buckets/R-Kentaren/Ultimate-RVC-Models/resolve/pretrained_v2",
-    OFFICIAL + "/pretrained_v2",
 ]
 
 PRETRAINED_V2_FILES = [

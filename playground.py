@@ -52,12 +52,12 @@ MODEL_EXTENSIONS = (".pth", ".index", ".zip")
 
 # Base models downloaded on first start if they are missing.
 DEFAULT_ASSETS = {
-    "rmvpe/rmvpe.pt": "https://huggingface.co/Rejekts/project/resolve/main/rmvpe.pt",
-    "contentvec/contentvec_base.pt": "https://huggingface.co/Rejekts/project/resolve/main/hubert_base.pt",
-    "pretrained_v2/D40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/D40k.pth",
-    "pretrained_v2/G40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/G40k.pth",
-    "pretrained_v2/f0D40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/f0D40k.pth",
-    "pretrained_v2/f0G40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/f0G40k.pth",
+    "rmvpe/rmvpe.pt": "https://huggingface.co/buckets/Asukaa02/VC-bucket/resolve/rmvpe.pt?download=true",
+    "contentvec/contentvec_base.pt": "https://huggingface.co/buckets/Asukaa02/VC-bucket/resolve/hubert_base.pt?download=true",
+    "pretrained_v2/D40k.pth": "https://huggingface.co/buckets/Asukaa02/VC-bucket/resolve/D40k.pth?download=true",
+    "pretrained_v2/G40k.pth": "https://huggingface.co/buckets/Asukaa02/VC-bucket/resolve/G40k.pth?download=true",
+    "pretrained_v2/f0D40k.pth": "https://huggingface.co/buckets/Asukaa02/VC-bucket/resolve/f0D40k.pth?download=true",
+    "pretrained_v2/f0G40k.pth": "https://huggingface.co/buckets/Asukaa02/VC-bucket/resolve/f0G40k.pth?download=true",
 }
 
 vc = None  # created in main()

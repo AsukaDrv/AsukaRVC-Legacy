@@ -5,12 +5,17 @@ Downloads:
     - The original RVC v2 pretrained generators and discriminators (assets/pretrained_v2)
 
 Every file is checked against the SHA-256 in .env when one is listed there.
-A file that does not match is removed and reported, so a broken download is
+Each model has several sources: they are tried in order and the first download
+whose checksum matches is kept. A download that does not match (a different
+build of the file, a web page or a Git LFS pointer instead of the model, or a
+cut-off transfer) is removed and the next source is tried, so a broken file is
 never used silently.
 
 Environment:
     RVC_PRETRAINED_BASE_URL   override the pretrained v2 source (for mirrors)
     RVC_PRETRAINED_V2_BASE    alias of the above
+    RVC_SKIP_CHECKSUM=1       accept downloads without verifying them (only if
+                              you trust the source and the hash in .env is outdated)
 """
 
 import hashlib
@@ -29,28 +34,32 @@ logger = get_logger(__name__)
 
 ASSETS_DIR = os.path.join(ROOT_DIR, "assets")
 
-# (relative path in assets, download url, checksum key in .env)
+# The checksums in .env are those of the original RVC files, so the official
+# repository comes first; the mirror is the fallback.
+OFFICIAL = "https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main"
+MIRROR = "https://huggingface.co/Rejekts/project/resolve/main"
+
+# (relative path in assets, download urls in order of preference, checksum key in .env)
 BASE_MODELS = [
     (
         "rmvpe/rmvpe.pt",
-        "https://huggingface.co/Rejekts/project/resolve/main/rmvpe.pt",
+        [OFFICIAL + "/rmvpe.pt", MIRROR + "/rmvpe.pt"],
         "sha256_rmvpe_pt",
     ),
     (
         "contentvec/contentvec_base.pt",
-        # The file is hosted under its original name; it is saved locally as contentvec_base.pt.
-        "https://huggingface.co/Rejekts/project/resolve/main/hubert_base.pt",
+        # Hosted under its original name; it is saved locally as contentvec_base.pt.
+        [OFFICIAL + "/hubert_base.pt", MIRROR + "/hubert_base.pt"],
         "sha256_contentvec_base_pt",
     ),
 ]
 
-PRETRAINED_V2_BASE = os.environ.get(
-    "RVC_PRETRAINED_BASE_URL",
-    os.environ.get(
-        "RVC_PRETRAINED_V2_BASE",
-        "https://huggingface.co/buckets/R-Kentaren/Ultimate-RVC-Models/resolve/pretrained_v2",
-    ),
-).rstrip("/")
+_pretrained_override = os.environ.get("RVC_PRETRAINED_BASE_URL") or os.environ.get("RVC_PRETRAINED_V2_BASE")
+PRETRAINED_V2_BASES = [_pretrained_override.rstrip("/")] if _pretrained_override else []
+PRETRAINED_V2_BASES += [
+    "https://huggingface.co/buckets/R-Kentaren/Ultimate-RVC-Models/resolve/pretrained_v2",
+    OFFICIAL + "/pretrained_v2",
+]
 
 PRETRAINED_V2_FILES = [
     "D32k.pth", "D40k.pth", "D48k.pth",
@@ -74,35 +83,64 @@ def sha256_of(path):
     return digest.hexdigest()
 
 
-def fetch_verified(url, dest, env_key=None, desc=None):
-    """Download url to dest unless a file with the expected hash already exists.
+def _looks_like_a_web_page(path):
+    """True when a small download is an error page or a Git LFS pointer, not a model."""
+    if os.path.getsize(path) > 1024 * 1024:
+        return False
+    with open(path, "rb") as f:
+        head = f.read(64).lstrip().lower()
+    return head.startswith((b"<", b"version https://git-lfs", b"{"))
 
-    Returns True if the file is present and valid after the call.
+
+def fetch_verified(urls, dest, env_key=None, desc=None):
+    """Download dest from the first source whose checksum matches.
+
+    urls may be one url or a list. Returns True if the file is present and valid
+    after the call.
     """
-    expected = expected_sha256(env_key) if env_key else None
+    urls = [urls] if isinstance(urls, str) else list(urls)
+    skip = os.environ.get("RVC_SKIP_CHECKSUM", "").strip() not in ("", "0")
+    expected = None if skip else (expected_sha256(env_key) if env_key else None)
     label = desc or os.path.relpath(dest, ASSETS_DIR)
 
     if os.path.exists(dest):
         if expected is None or sha256_of(dest) == expected:
             logger.info("Already present: %s", label)
             return True
-        logger.warning("Checksum mismatch for %s, downloading again", label)
+        logger.warning("Checksum mismatch for the existing %s, downloading again", label)
         os.remove(dest)
 
-    try:
-        download_file(url, dest, desc=label)
-    except Exception as error:
-        logger.error("Could not download %s: %s", label, error)
-        return False
+    problems = []
+    for url in urls:
+        host = url.split("/")[2] + "/" + "/".join(url.split("/")[3:5])
+        try:
+            download_file(url, dest, desc=label)
+        except Exception as error:
+            logger.warning("Could not download %s from %s: %s", label, host, error)
+            problems.append("%s: download failed (%s)" % (host, error))
+            continue
 
-    if expected is not None:
+        if expected is None:
+            if skip:
+                logger.warning("Checksum skipped for %s (RVC_SKIP_CHECKSUM is set)", label)
+            return True
         actual = sha256_of(dest)
-        if actual != expected:
-            logger.error("Checksum mismatch after download: %s (got %s)", label, actual[:12])
-            os.remove(dest)
-            return False
-        logger.info("Checksum OK: %s", label)
-    return True
+        if actual == expected:
+            logger.info("Checksum OK: %s (from %s)", label, host)
+            return True
+
+        reason = "got a web page or Git LFS pointer instead of the model" if _looks_like_a_web_page(dest) \
+            else "a different or incomplete file (%d bytes)" % os.path.getsize(dest)
+        logger.warning("Checksum mismatch for %s from %s: %s", label, host, reason)
+        logger.warning("  expected %s", expected)
+        logger.warning("  got      %s", actual)
+        problems.append("%s: %s" % (host, reason))
+        os.remove(dest)
+
+    logger.error("Could not get a valid %s from any source:", label)
+    for line in problems:
+        logger.error("  - %s", line)
+    return False
 
 
 def migrate_legacy_contentvec():
@@ -117,24 +155,26 @@ def migrate_legacy_contentvec():
 
 def main():
     load_dotenv(os.path.join(ROOT_DIR, ".env"))
-    logger.info("Source for pretrained v2 models: %s", PRETRAINED_V2_BASE)
+    logger.info("Source for pretrained v2 models: %s", PRETRAINED_V2_BASES[0])
 
     migrate_legacy_contentvec()
     results = []
 
-    for relative, url, env_key in BASE_MODELS:
+    for relative, urls, env_key in BASE_MODELS:
         dest = os.path.join(ASSETS_DIR, relative)
-        results.append((relative, fetch_verified(url, dest, env_key)))
+        results.append((relative, fetch_verified(urls, dest, env_key)))
 
     for name in PRETRAINED_V2_FILES:
         env_key = "sha256_v2_" + name.replace(".", "_")
         dest = os.path.join(ASSETS_DIR, "pretrained_v2", name)
-        url = f"{PRETRAINED_V2_BASE}/{name}?download=true"
-        results.append((f"pretrained_v2/{name}", fetch_verified(url, dest, env_key)))
+        urls = [f"{base}/{name}?download=true" for base in PRETRAINED_V2_BASES]
+        results.append((f"pretrained_v2/{name}", fetch_verified(urls, dest, env_key)))
 
     failed = [name for name, ok in results if not ok]
     if failed:
         logger.error("%d file(s) are missing or invalid: %s", len(failed), ", ".join(failed))
+        logger.error("Run it again later. If a checksum keeps failing and you trust the source, "
+                     "set RVC_SKIP_CHECKSUM=1 to accept the download as it is.")
         return 1
     logger.info("All %d models are ready.", len(results))
     return 0

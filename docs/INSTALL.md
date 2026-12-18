@@ -67,6 +67,7 @@ The UI opens in your browser. Use `--help` or check `config.py` for the port and
 ## Troubleshooting
 
 - **`ContentVec checkpoint not found`**: run `python rvc/tools/download_models.py`, or place `contentvec_base.pt` in `assets/contentvec/` by hand.
+- **Checksum mismatch (RMVPE, ContentVec or pretrained)**: `download_models.py` tries several sources and keeps the first file whose SHA-256 matches `.env`. If every source fails it prints the expected and the received hash and whether it got a web page instead of the model; run it again later. Set `RVC_SKIP_CHECKSUM=1` only if you trust the source.
 - **`uv: command not found`**: install uv first (see section 1).
 - **Out of memory on GPU**: lower the batch size during training, or use CPU for inference.
 - **Model not listed in the dropdown**: put the `.pth` file in `assets/weights/`, and the matching `.index` file in `logs/` or `assets/indices/`.

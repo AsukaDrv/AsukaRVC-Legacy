@@ -57,3 +57,13 @@ Each command accepts `--f0method rmvpe|fcpe`. The CLI tools do not expose High R
 3. Run **Preprocess**, then **Extract features** (the pitch method is chosen here too), then **Train**.
 4. Build the index with **Train index**.
 5. The finished model goes to `assets/weights/` and the index to `logs/`.
+
+## Training the easy way
+
+Open the **Train** tab:
+
+1. Type a model name and drop in clean recordings of one voice. The audio is kept in `dataset/<model name>/`, so models never mix.
+2. Pick a quality preset (or set the epochs yourself).
+3. Press **Start training**. The app prepares the audio, extracts pitch and features, trains the model and builds the index, and shows the progress live. If a step produces nothing, it stops and tells you why.
+
+The setup panel at the top shows whether the ContentVec, RMVPE and pretrained models are present; **Download missing models** fetches them. The **Advanced settings and step-by-step** section keeps the individual stages and every option for people who want them.

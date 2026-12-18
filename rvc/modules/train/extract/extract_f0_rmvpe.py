@@ -1,11 +1,12 @@
 import os
 import sys
 import traceback
-from rvc.lib.audio import load_audio
-
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..")))  # repo root, so `import rvc` works from any cwd
+
+from rvc.lib.audio import load_audio
 import logging
 
 import numpy as np

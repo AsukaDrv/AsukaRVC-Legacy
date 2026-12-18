@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
+# Training/extraction scripts run as subprocesses; make sure they can import `rvc` too.
+os.environ["PYTHONPATH"] = now_dir + os.pathsep + os.environ.get("PYTHONPATH", "")
 load_dotenv()
 from rvc.modules.vc.modules import VC
 from rvc.modules.uvr5.modules import uvr

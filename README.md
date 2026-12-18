@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/images/logo.png" alt="AsukaAISuite" width="600"></p>
+<p align="center"><img src="assets/images/logo.png" alt="AsukaRVC" width="600"></p>
 
 # AsukaRVC Legacy
 

@@ -26,7 +26,7 @@ model_library = CachedModels()
 
 with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
     with gr.Row():
-        gr.HTML("<img src='file=assets/images/logo.png' alt='AsukaAISuite'>")
+        gr.HTML("<img src='file=assets/images/logo.png' alt='AsukaRVC'>")
     with gr.Tabs():
         with gr.TabItem("Inference"):
             with gr.Row():

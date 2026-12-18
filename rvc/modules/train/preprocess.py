@@ -6,6 +6,7 @@ from scipy import signal
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")))  # repo root, so `import rvc` works from any cwd
 import traceback
 
 import librosa

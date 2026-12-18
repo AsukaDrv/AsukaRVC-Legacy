@@ -19,6 +19,7 @@ import torch
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..")))  # repo root, so `import rvc` works from any cwd
 
 from rvc.lib.audio import load_audio  # noqa: E402
 from rvc.lib.f0 import HOP_SIZE, FCPEExtractor, RMVPEExtractor, normalize_method, resize_f0  # noqa: E402

@@ -47,6 +47,17 @@ STEPS = [
 ]
 
 _lock = threading.Lock()
+_stop = threading.Event()
+
+
+def stop_training():
+    """Stop button: end the running subprocesses and let the pipeline wrap up."""
+    _stop.set()
+    count = o.stop_all_processes()
+    if count == 0 and not _lock.locked():
+        _stop.clear()
+        return "Nothing is running."
+    return "🛑 Stopping..."
 
 
 # ---------------------------------------------------------------- names, files
@@ -250,6 +261,10 @@ def easy_train(
             out += "\n\n" + note
         return out
 
+    def stopped(current):
+        note = "🛑 Stopped. Press Start training to continue; training resumes from the last saved checkpoint if there is one."
+        return render(current, note=note), gr.update()
+
     def fail(current, message, tail=""):
         return render(current, tail, "❌ " + message), gr.update()
 
@@ -270,6 +285,7 @@ def easy_train(
         return
 
     try:
+        _stop.clear()
         if name != (raw_name or "").strip():
             gr.Info("Model name saved as “%s”." % name)
         exp = os.path.join(ROOT, "logs", name)
@@ -282,6 +298,9 @@ def easy_train(
         last = ""
         for last in o.preprocess_dataset(dataset, name, sr, n_cpu):
             yield render(0, _tail(last)), gr.update()
+        if _stop.is_set():
+            yield stopped(0)
+            return
         if not _has_files(os.path.join(exp, "0_gt_wavs")):
             yield fail(0, "No audio could be processed. Check that the files are valid and not silent.", _tail(last))
             return
@@ -290,6 +309,9 @@ def easy_train(
         yield render(1), gr.update()
         for last in o.extract_f0_feature(gpus_f0, n_cpu, f0method, if_f0, name, version, gpus_rmvpe):
             yield render(1, _tail(last)), gr.update()
+        if _stop.is_set():
+            yield stopped(1)
+            return
         if not _has_files(feat_dir):
             yield fail(1, "Feature extraction produced nothing. See the log above.", _tail(last))
             return
@@ -316,7 +338,10 @@ def easy_train(
                 with open(train_log, "r", errors="ignore") as fh:
                     tail = _tail(fh.read()[-4000:], 10)
             yield render(2, tail or "Starting up..."), gr.update()
-            time.sleep(3)
+            time.sleep(1)
+        if _stop.is_set():
+            yield stopped(2)
+            return
         if "error" in outcome:
             yield fail(2, "Training crashed.", _tail(outcome["error"]))
             return
@@ -333,7 +358,11 @@ def easy_train(
         for last in o.train_index(name, version):
             yield render(3, _tail(last)), gr.update()
 
+        if _stop.is_set():
+            yield stopped(3)
+            return
         files = collect_results(name)
         yield render(4, note="🎉 Done! Your files are listed below. Use the model in the Inference tab."), files
     finally:
+        _stop.clear()
         _lock.release()

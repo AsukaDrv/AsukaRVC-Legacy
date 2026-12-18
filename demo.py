@@ -3,7 +3,7 @@ import shutil, glob, os, logging
 from easyfuncs import download_from_url, CachedModels
 from rvc.modules.uvr5.modules import uvr, list_uvr5_models
 from rvc.modules.uvr5 import catalog as uvr_catalog
-from rvc.lib.ui_theme import REI_CSS, rei_theme
+from rvc.lib.ui_theme import FORCE_LIGHT_JS, blocks_kwargs
 import easytrain as et
 def configure_logging_libs(debug=False):
     modules = [
@@ -25,7 +25,7 @@ configure_logging_libs()
 os.makedirs("dataset",exist_ok=True)
 model_library = CachedModels()
 
-with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
+with gr.Blocks(title="AsukaRVC Legacy", **blocks_kwargs()) as app:
     with gr.Row():
         gr.HTML("<img src='file=assets/images/logo.png' alt='AsukaRVC'>")
     with gr.Tabs():
@@ -268,7 +268,9 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
                     quality = gr.Radio(label="Preset", choices=list(et.PRESETS), value=et.DEFAULT_PRESET)
                     total_epoch11 = gr.Slider(minimum=2,maximum=1000,step=1,label="Epochs (more epochs can improve quality but take longer)",value=et.PRESETS[et.DEFAULT_PRESET][0],interactive=True)
                     gr.Markdown(et.QUALITY_HELP)
-            start_btn = gr.Button("🚀 Start training", variant="primary", size="lg")
+            with gr.Row():
+                start_btn = gr.Button("🚀 Start training", variant="primary", size="lg", scale=3)
+                stop_btn = gr.Button("🛑 Stop", variant="stop", size="lg", scale=1)
             easy_status = gr.Textbox(label="Progress", lines=14, max_lines=24, interactive=False, placeholder="Progress shows up here once training starts.")
             with gr.Row():
                 model_files = gr.Files(label="Your model (.pth) and index file")
@@ -317,6 +319,7 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
             recheck_btn.click(et.readiness_md, ready_inputs, [readiness_md])
             get_models_btn.click(et.download_required, ready_inputs, [dl_log, readiness_md])
             app.load(et.readiness_md, ready_inputs, [readiness_md])
+            app.load(None, None, None, _js=FORCE_LIGHT_JS)  # always white, even if the browser prefers dark
             start_btn.click(
                 et.easy_train,
                 [training_name, total_epoch11, save_epoch10, batch_size12, f0method8, if_cache_gpu17, sr2, if_f0_3,
@@ -325,6 +328,8 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
                 [easy_status, model_files],
                 api_name="train_easy",
             )
+            # queue=False: the training run occupies the queue, so Stop has to bypass it.
+            stop_btn.click(et.stop_training, None, [easy_status], queue=False, api_name="train_stop")
             download_model.click(et.collect_results, [training_name], [model_files])
 
             but1.click(et.preprocess_step, [dataset_folder, training_name, sr2, np7], [info1], api_name="train_preprocess")

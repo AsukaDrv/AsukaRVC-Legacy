@@ -31,6 +31,9 @@ import warnings
 import traceback
 import threading
 import shutil
+import atexit
+import signal
+import time
 import logging
 
 
@@ -38,6 +41,51 @@ logging.getLogger("numba").setLevel(logging.WARNING)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 logger = logging.getLogger(__name__)
+
+# ---- Subprocesses of the training pipeline are tracked so the Stop button can end them.
+_procs = []
+_procs_lock = threading.Lock()
+
+
+def tracked_popen(*args, **kwargs):
+    """Popen that remembers the process. On POSIX it gets its own process group so that
+    the shell AND the python/torch children it starts can be ended together."""
+    if os.name != "nt":
+        kwargs.setdefault("start_new_session", True)
+    proc = Popen(*args, **kwargs)
+    with _procs_lock:
+        _procs[:] = [p for p in _procs if p.poll() is None]
+        _procs.append(proc)
+    return proc
+
+
+def _end_tree(proc, force=False):
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            Popen(["taskkill", "/F", "/T", "/PID", str(proc.pid)], stdout=-3, stderr=-3).wait()
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL if force else signal.SIGTERM)
+    except Exception:
+        proc.kill()
+
+
+def stop_all_processes():
+    """End every running extraction/training subprocess. Returns how many were running."""
+    with _procs_lock:
+        running = [p for p in _procs if p.poll() is None]
+    for p in running:
+        _end_tree(p)
+    deadline = time.time() + 6
+    while time.time() < deadline and any(p.poll() is None for p in running):
+        sleep(0.2)
+    for p in running:
+        _end_tree(p, force=True)
+    return len(running)
+
+
+atexit.register(stop_all_processes)
 
 tmp = os.path.join(now_dir, "TEMP")
 shutil.rmtree(tmp, ignore_errors=True)
@@ -223,7 +271,7 @@ def preprocess_dataset(trainset_dir, exp_dir, sr, n_p):
     )
     logger.info("Execute: " + cmd)
     # , stdin=PIPE, stdout=PIPE,stderr=PIPE,cwd=now_dir
-    p = Popen(cmd, shell=True)
+    p = tracked_popen(cmd, shell=True)
     # Gradio and Popen only return after the process finishes, so read the output stream periodically in a separate thread
     done = [False]
     threading.Thread(
@@ -265,7 +313,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
                 )
             )
             logger.info("Execute: " + cmd)
-            p = Popen(
+            p = tracked_popen(
                 cmd, shell=True, cwd=now_dir
             )  # , stdin=PIPE, stdout=PIPE,stderr=PIPE
             # Gradio and Popen only return after the process finishes, so read the output stream periodically in a separate thread
@@ -296,7 +344,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
                         )
                     )
                     logger.info("Execute: " + cmd)
-                    p = Popen(
+                    p = tracked_popen(
                         cmd, shell=True, cwd=now_dir
                     )  # , shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, cwd=now_dir
                     ps.append(p)
@@ -319,7 +367,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
                     )
                 )
                 logger.info("Execute: " + cmd)
-                p = Popen(
+                p = tracked_popen(
                     cmd, shell=True, cwd=now_dir
                 )  # , shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, cwd=now_dir
                 p.wait()
@@ -362,7 +410,7 @@ def extract_f0_feature(gpus, n_p, f0method, if_f0, exp_dir, version19, gpus_rmvp
             )
         )
         logger.info("Execute: " + cmd)
-        p = Popen(
+        p = tracked_popen(
             cmd, shell=True, cwd=now_dir
         )  # , shell=True, stdin=PIPE, stdout=PIPE, stderr=PIPE, cwd=now_dir
         ps.append(p)
@@ -599,7 +647,7 @@ def click_train(
             )
         )
     logger.info("Execute: " + cmd)
-    p = Popen(cmd, shell=True, cwd=now_dir)
+    p = tracked_popen(cmd, shell=True, cwd=now_dir)
     p.wait()
     return "训练结束, 您可查看控制台训练日志或实验文件夹下的train.log"
 

@@ -1,51 +1,55 @@
 """Rei Ayanami inspired theme for the AsukaRVC Gradio web UI.
 
-Palette idea: pale silver-blue hair, a white plugsuit tone and a crimson eye accent.
-Colours are set as CSS variables so the same theme works in light and dark mode.
+A clean white interface with silver-blue lines and a crimson accent. The UI is
+always light: the dark variants of every colour are set to the same values, and
+the page's own dark-mode switch is turned off, so a browser that prefers dark
+still gets a white background.
 """
 
 import gradio as gr
 
+# Light palette. Every entry is applied to both the light and the "_dark" variable.
+_PALETTE = dict(
+    body_background_fill="#ffffff",
+    background_fill_primary="#ffffff",
+    background_fill_secondary="#f6f8fc",
+    block_background_fill="#ffffff",
+    block_border_color="#d9dfeb",
+    block_label_background_fill="#f3f6fb",
+    block_label_text_color="#4a5b78",
+    block_title_text_color="#4a5b78",
+    body_text_color="#1f2430",
+    body_text_color_subdued="#5d6b85",
+    border_color_primary="#c5cfe0",
+    input_background_fill="#ffffff",
+    input_border_color="#cfd7e6",
+    panel_background_fill="#ffffff",
+    button_primary_background_fill="#c8102e",
+    button_primary_background_fill_hover="#a00b24",
+    button_primary_text_color="#ffffff",
+    slider_color="#c8102e",
+    table_even_background_fill="#ffffff",
+    table_odd_background_fill="#f6f8fc",
+)
+
 
 def rei_theme():
-    """Base Gradio theme. The visual identity comes from REI_CSS."""
-    return gr.themes.Base(primary_hue="red", neutral_hue="slate")
+    """Base Gradio theme with a white background in light and dark mode alike."""
+    values = {}
+    for key, value in _PALETTE.items():
+        values[key] = value
+        values[key + "_dark"] = value
+    return gr.themes.Base(primary_hue="red", neutral_hue="slate").set(**values)
 
 
 REI_CSS = """
-:root {
-    --body-background-fill: #f3f5fb;
-    --block-background-fill: #ffffff;
-    --block-border-color: #d3dae8;
-    --block-label-background-fill: #eef2fa;
-    --body-text-color: #262b38;
-    --input-background-fill: #fbfcff;
-    --button-primary-background-fill: #c8102e;
-    --button-primary-background-fill-hover: #a00b24;
-    --button-primary-text-color: #ffffff;
-    --slider-color: #c8102e;
-    --border-color-primary: #9fb3d1;
-}
-
-.dark, :root[data-theme="dark"] {
-    --body-background-fill: #141823;
-    --block-background-fill: #1d2331;
-    --block-border-color: #2f3a52;
-    --block-label-background-fill: #232b3d;
-    --body-text-color: #e3e8f4;
-    --input-background-fill: #181e2b;
-    --button-primary-background-fill: #d7263d;
-    --button-primary-background-fill-hover: #ea4a5e;
-    --slider-color: #d7263d;
-    --border-color-primary: #8da4c8;
+:root, .dark, :root[data-theme="dark"] {
+    color-scheme: light;
 }
 
 body, .gradio-container {
-    background: linear-gradient(160deg, #f3f5fb 0%, #e3e9f5 100%) !important;
-}
-
-.dark body, .dark .gradio-container {
-    background: linear-gradient(160deg, #141823 0%, #0e1119 100%) !important;
+    background: #ffffff !important;
+    color: #1f2430;
 }
 
 .gradio-container {
@@ -61,7 +65,7 @@ body, .gradio-container {
     border-bottom: 3px solid #c8102e;
 }
 
-/* Tabs: silver underline, crimson marker on the selected tab. */
+/* Tabs: crimson marker on the selected tab. */
 .tab-nav button {
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -77,16 +81,20 @@ body, .gradio-container {
     box-shadow: 0 1px 3px rgba(60, 80, 120, 0.08);
 }
 
-.dark .block {
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-}
-
-/* Accordion headers use the silver-blue tone. */
 .label-wrap span {
     color: #4a5b78;
 }
-
-.dark .label-wrap span {
-    color: #b7c6e2;
-}
 """
+
+# Gradio adds a "dark" class to <body> when the browser prefers dark. Keep it off.
+# Used with app.load(..., _js=FORCE_LIGHT_JS) in demo.py.
+FORCE_LIGHT_JS = """() => {
+    const light = () => document.body.classList.remove('dark');
+    light();
+    new MutationObserver(light).observe(document.body, {attributes: true, attributeFilter: ['class']});
+}"""
+
+
+def blocks_kwargs():
+    """Keyword arguments for gr.Blocks."""
+    return dict(theme=rei_theme(), css=REI_CSS)

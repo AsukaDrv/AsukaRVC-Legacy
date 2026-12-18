@@ -26,7 +26,7 @@ model_library = CachedModels()
 
 with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
     with gr.Row():
-        gr.HTML("<img src='file=assets/images/a.png' alt='AsukaRVC'>")
+        gr.HTML("<img src='file=assets/images/logo.png' alt='AsukaAISuite'>")
     with gr.Tabs():
         with gr.TabItem("Inference"):
             with gr.Row():
@@ -393,12 +393,13 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
     app.queue(concurrency_count=4, max_size=32)
 
     if config.iscolab:
-        app.launch(share=True, allowed_paths=[os.getcwd()])
+        app.launch(share=True, allowed_paths=[os.getcwd()], favicon_path="assets/images/icon.png")
     else:
         app.launch(
             server_name="0.0.0.0",
             inbrowser=not config.noautoopen,
             server_port=config.listen_port,
             quiet=True,
+            favicon_path="assets/images/icon.png",
             allowed_paths=[os.getcwd()],
         )

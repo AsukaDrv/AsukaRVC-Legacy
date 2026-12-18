@@ -53,7 +53,7 @@ body, .gradio-container {
 }
 
 /* Banner image sits in a rounded frame with a thin crimson accent line. */
-.gradio-container img[alt="AsukaRVC"] {
+.gradio-container img[alt="AsukaAISuite"] {
     display: block;
     margin: 12px auto 4px;
     max-height: 120px;

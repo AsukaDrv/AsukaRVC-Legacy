@@ -38,9 +38,9 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
             with gr.Row():
                 with gr.Column():
                     with gr.Row():
-                        dropbox = gr.Audio(label="Drop your audio here & hit the Reload button.")
+                        dropbox = gr.Audio(label="Drop your audio here & hit the Reload button.", type="filepath")
                     with gr.Row():
-                        record_button=gr.Audio(sources="microphone", label="OR Record audio.", type="filepath")
+                        record_button=gr.Audio(source="microphone", label="OR Record audio.", type="filepath")
                     with gr.Row():
                         paths_for_files = lambda path:[os.path.abspath(os.path.join(path, f)) for f in os.listdir(path) if os.path.splitext(f)[1].lower() in ('.mp3', '.wav', '.flac', '.ogg')]
                         # Only show absolute paths for audio files ending in .mp3, .wav, .flac or .ogg
@@ -57,7 +57,7 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
                             inputs=[record_button], 
                             outputs=[input_audio0])
                         dropbox.upload(
-                            fn=lambda audio:audio.name,
+                            fn=lambda audio:audio,
                             inputs=[dropbox], 
                             outputs=[input_audio0])
                 with gr.Column():
@@ -71,7 +71,7 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
                         resample_sr0 = gr.Slider(minimum=0,maximum=48000,label="Resample",value=0,step=1,interactive=True,visible=False)
                         rms_mix_rate0 = gr.Slider(minimum=0,maximum=1,label="Volume Normalization",value=0,interactive=True)
                         protect0 = gr.Slider(minimum=0,maximum=0.5,label="Breathiness Protection (0 is enabled, 0.5 is disabled)",value=0.33,step=0.01,interactive=True)
-                        if voice_model != None: vc.get_vc(voice_model.value,protect0,protect0)
+                        if voice_model != None: vc.get_vc(voice_model.value,protect0.value,protect0.value)
                     #Not used here
                     file_index1 = gr.Textbox(label="Index Path",interactive=True,visible=False)
                     refresh_button.click(
@@ -153,7 +153,7 @@ with gr.Blocks(title="AsukaRVC Legacy", theme=rei_theme(), css=REI_CSS) as app:
             uvr_agg = gr.Slider(minimum=0, maximum=20, step=1, value=10, label="Aggressiveness (VR models only)")
             with gr.Row():
                 uvr_input_dir = gr.Textbox(label="Input folder", value="audios")
-                uvr_upload = gr.Audio(label="Or upload tracks", file_count="multiple")
+                uvr_upload = gr.Files(label="Or upload tracks", file_count="multiple", file_types=["audio"])
             with gr.Row():
                 uvr_vocal_dir = gr.Textbox(label="Vocals output folder", value="output/uvr5_vocals")
                 uvr_ins_dir = gr.Textbox(label="Instrumentals output folder", value="output/uvr5_ins")

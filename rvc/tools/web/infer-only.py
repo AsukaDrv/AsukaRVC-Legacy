@@ -1,7 +1,7 @@
 import logging
 import os
 
-# os.system("wget -P cvec/ https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/hubert_base.pt")
+# os.system("wget -P cvec/ https://huggingface.co/buckets/Asukaa02/VC-bucket/resolve/hubert_base.pt?download=true")
 import gradio as gr
 from dotenv import load_dotenv
 

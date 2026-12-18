@@ -769,5 +769,8 @@ def train_and_evaluate(
 
 
 if __name__ == "__main__":
-    torch.multiprocessing.set_start_method("spawn")
+    # CUDA needs "spawn" for the worker processes. force=True because a library imported earlier
+    # (or the environment) may already have fixed the start method, and a plain call then raises
+    # "RuntimeError: context has already been set".
+    torch.multiprocessing.set_start_method("spawn", force=True)
     main()

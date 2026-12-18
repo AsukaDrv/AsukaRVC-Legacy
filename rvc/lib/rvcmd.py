@@ -39,12 +39,12 @@ def check_model(dir_name: str, model_name: str, hash: str) -> bool:
 def check_all_assets() -> bool:
     BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-    logger.info("checking hubret & rmvpe...")
+    logger.info("checking contentvec & rmvpe...")
 
     if not check_model(
-        os.path.join(BASE_DIR, "assets/hubert"),
-        "hubert_base.pt",
-        os.environ["sha256_hubert_base_pt"],
+        os.path.join(BASE_DIR, "assets/contentvec"),
+        "contentvec_base.pt",
+        os.environ["sha256_contentvec_base_pt"],
     ):
         return False
     if not check_model(

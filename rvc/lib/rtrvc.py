@@ -82,7 +82,7 @@ class RVC:
 
             if last_rvc is None:
                 self.model = load_contentvec(
-                    os.path.join("assets", "hubert", "hubert_base.pt"),
+                    os.path.join("assets", "contentvec", "contentvec_base.pt"),
                     self.device,
                     self.is_half,
                 )

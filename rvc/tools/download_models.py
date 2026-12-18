@@ -1,7 +1,7 @@
 """Download the base models into ./assets.
 
 Downloads:
-    - ContentVec/HuBERT feature extractor and RMVPE pitch model
+    - ContentVec feature extractor and RMVPE pitch model
     - The original RVC v2 pretrained generators and discriminators (assets/pretrained_v2)
 
 Every file is checked against the SHA-256 in .env when one is listed there.
@@ -37,9 +37,10 @@ BASE_MODELS = [
         "sha256_rmvpe_pt",
     ),
     (
-        "hubert/hubert_base.pt",
+        "contentvec/contentvec_base.pt",
+        # The file is hosted under its original name; it is saved locally as contentvec_base.pt.
         "https://huggingface.co/Rejekts/project/resolve/main/hubert_base.pt",
-        "sha256_hubert_base_pt",
+        "sha256_contentvec_base_pt",
     ),
 ]
 
@@ -104,10 +105,21 @@ def fetch_verified(url, dest, env_key=None, desc=None):
     return True
 
 
+def migrate_legacy_contentvec():
+    """Move assets/hubert/hubert_base.pt to assets/contentvec/contentvec_base.pt (same file)."""
+    old = os.path.join(ASSETS_DIR, "hubert", "hubert_base.pt")
+    new = os.path.join(ASSETS_DIR, "contentvec", "contentvec_base.pt")
+    if os.path.isfile(old) and not os.path.exists(new):
+        os.makedirs(os.path.dirname(new), exist_ok=True)
+        os.replace(old, new)
+        logger.info("Moved the existing ContentVec checkpoint to assets/contentvec/")
+
+
 def main():
     load_dotenv(os.path.join(ROOT_DIR, ".env"))
     logger.info("Source for pretrained v2 models: %s", PRETRAINED_V2_BASE)
 
+    migrate_legacy_contentvec()
     results = []
 
     for relative, url, env_key in BASE_MODELS:

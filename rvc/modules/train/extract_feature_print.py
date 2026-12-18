@@ -20,7 +20,7 @@ else:
     os.environ["CUDA_VISIBLE_DEVICES"] = str(i_gpu)
     version = sys.argv[6]
     is_half = sys.argv[7].lower() == "true"
-from rvc.lib.contentvec import DEFAULT_CONTENTVEC_PATH, load_contentvec
+from rvc.lib.contentvec import DEFAULT_CONTENTVEC_PATH, load_contentvec, resolve_contentvec_path
 import numpy as np
 import soundfile as sf
 import torch
@@ -74,13 +74,14 @@ def readwave(wav_path, normalize=False):
     return feats
 
 
-# HuBERT model
+# ContentVec model
+model_path = resolve_contentvec_path(model_path)
 printt("load model(s) from {}".format(model_path))
-# if hubert model is exist
+# if the ContentVec checkpoint exists
 if not os.path.isfile(model_path):
     printt(
         "Error: feature extraction stopped because %s does not exist. "
-        "Download hubert_base.pt into assets/hubert/ (see docs/INSTALL.md)." % model_path
+        "Run `python rvc/tools/download_models.py` (see docs/INSTALL.md)." % model_path
     )
     sys.exit(1)
 model = load_contentvec(model_path, "cpu", False)

@@ -3,7 +3,7 @@ ContentVec feature extractor implemented in pure PyTorch.
 
 This module replaces the former ``fairseq`` dependency. ContentVec shares the
 HuBERT-base architecture, so the network is rebuilt here and the original
-fairseq checkpoint (``assets/hubert/hubert_base.pt``) is loaded directly, with
+fairseq checkpoint (``assets/contentvec/contentvec_base.pt``) is loaded directly, with
 its parameter names converted on the fly.
 
 The public interface matches what the RVC pipelines expect:
@@ -24,7 +24,20 @@ import torch.nn.functional as F
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CONTENTVEC_PATH = os.path.join("assets", "hubert", "hubert_base.pt")
+DEFAULT_CONTENTVEC_PATH = os.path.join("assets", "contentvec", "contentvec_base.pt")
+# Older installs stored the same checkpoint here under its original name.
+LEGACY_CONTENTVEC_PATH = os.path.join("assets", "hubert", "hubert_base.pt")
+
+
+def resolve_contentvec_path(model_path: str = DEFAULT_CONTENTVEC_PATH) -> str:
+    """Use the legacy location when the default one is missing but the old file exists."""
+    if (
+        os.path.normpath(model_path) == os.path.normpath(DEFAULT_CONTENTVEC_PATH)
+        and not os.path.isfile(model_path)
+        and os.path.isfile(LEGACY_CONTENTVEC_PATH)
+    ):
+        return LEGACY_CONTENTVEC_PATH
+    return model_path
 
 # HuBERT-base hyper-parameters
 CONV_KERNELS = (10, 3, 3, 3, 3, 2, 2)
@@ -242,13 +255,14 @@ def load_contentvec(
     is_half: bool = False,
 ) -> ContentVec:
     """Build the ContentVec network and load weights from a fairseq-format checkpoint."""
+    model_path = resolve_contentvec_path(model_path)
     if not os.path.isfile(model_path):
         raise FileNotFoundError(
             f"ContentVec checkpoint not found: {model_path}. "
-            "Download hubert_base.pt into assets/hubert/ (see README)."
+            "Run `python rvc/tools/download_models.py` (see docs/INSTALL.md)."
         )
 
-    # hubert_base.pt was saved by fairseq; the tolerant unpickler skips its fairseq-only objects.
+    # The checkpoint was saved by fairseq; the tolerant unpickler skips its fairseq-only objects.
     checkpoint = torch.load(
         model_path,
         map_location="cpu",

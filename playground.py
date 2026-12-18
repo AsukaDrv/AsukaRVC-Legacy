@@ -53,7 +53,7 @@ MODEL_EXTENSIONS = (".pth", ".index", ".zip")
 # Base models downloaded on first start if they are missing.
 DEFAULT_ASSETS = {
     "rmvpe/rmvpe.pt": "https://huggingface.co/Rejekts/project/resolve/main/rmvpe.pt",
-    "hubert/hubert_base.pt": "https://huggingface.co/Rejekts/project/resolve/main/hubert_base.pt",
+    "contentvec/contentvec_base.pt": "https://huggingface.co/Rejekts/project/resolve/main/hubert_base.pt",
     "pretrained_v2/D40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/D40k.pth",
     "pretrained_v2/G40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/G40k.pth",
     "pretrained_v2/f0D40k.pth": "https://huggingface.co/Rejekts/project/resolve/main/f0D40k.pth",

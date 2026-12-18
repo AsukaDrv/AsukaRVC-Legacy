@@ -41,7 +41,7 @@ The app needs these files:
 
 | File | Location |
 | --- | --- |
-| `hubert_base.pt` (ContentVec / HuBERT-base feature extractor) | `assets/hubert/` |
+| `contentvec_base.pt` (ContentVec feature extractor) | `assets/contentvec/` |
 | `rmvpe.pt` (RMVPE pitch model) | `assets/rmvpe/` |
 | RVC v1 / v2 pretrained generators and discriminators | `assets/pretrained/` and `assets/pretrained_v2/` |
 | UVR5 vocal separation weights (optional) | `assets/uvr5_weights/` |
@@ -54,7 +54,7 @@ python rvc/tools/download_models.py
 
 Every file is checked against the SHA-256 hash in `.env`. A file with a mismatched hash is rejected, so a corrupted download never loads silently.
 
-Without `hubert_base.pt` the app cannot extract features, and it will say so clearly instead of failing with a stack trace.
+Without `contentvec_base.pt` the app cannot extract features, and it will say so clearly instead of failing with a stack trace.
 
 ## 4. Start the web UI
 
@@ -66,7 +66,7 @@ The UI opens in your browser. Use `--help` or check `config.py` for the port and
 
 ## Troubleshooting
 
-- **`ContentVec checkpoint not found`**: run `python rvc/tools/download_models.py`, or place `hubert_base.pt` in `assets/hubert/` by hand.
+- **`ContentVec checkpoint not found`**: run `python rvc/tools/download_models.py`, or place `contentvec_base.pt` in `assets/contentvec/` by hand.
 - **`uv: command not found`**: install uv first (see section 1).
 - **Out of memory on GPU**: lower the batch size during training, or use CPU for inference.
 - **Model not listed in the dropdown**: put the `.pth` file in `assets/weights/`, and the matching `.index` file in `logs/` or `assets/indices/`.

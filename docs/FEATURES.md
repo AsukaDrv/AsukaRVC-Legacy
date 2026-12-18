@@ -2,7 +2,7 @@
 
 ## ContentVec feature extractor
 
-RVC needs a content feature extractor. The original project used fairseq for this, which is hard to install on newer Python versions. AsukaRVC Legacy rebuilds the HuBERT-base / ContentVec network in pure PyTorch (`rvc/lib/contentvec.py`) and loads the original `hubert_base.pt` checkpoint directly. The conversion from fairseq key names is done in `convert_fairseq_state_dict`, and the load is strict, so a broken checkpoint fails with a clear message.
+RVC needs a content feature extractor. The original project used fairseq for this, which is hard to install on newer Python versions. AsukaRVC Legacy rebuilds the HuBERT-base / ContentVec network in pure PyTorch (`rvc/lib/contentvec.py`) and loads the original `contentvec_base.pt` checkpoint directly. The conversion from fairseq key names is done in `convert_fairseq_state_dict`, and the load is strict, so a broken checkpoint fails with a clear message.
 
 Result: no fairseq dependency, and it works on Python 3.13.
 

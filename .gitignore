@@ -12,6 +12,7 @@ tools/flag.txt
 /pretrained_v2
 /uvr5_weights
 hubert_base.pt
+contentvec_base.pt
 rmvpe.onnx
 rmvpe.pt
 
@@ -26,3 +27,6 @@ rmvpe.pt
 /assets/weights/*
 ffmpeg.*
 ffprobe.*
+# Generated at runtime
+/dataset
+/database.csv

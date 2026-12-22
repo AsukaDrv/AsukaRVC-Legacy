@@ -180,18 +180,22 @@ names = []
 for name in os.listdir(weight_root):
     if name.endswith(".pth"):
         names.append(name)
-index_paths = []
 
 
-def lookup_indices(index_root):
-    for root, dirs, files in os.walk(index_root, topdown=False):
-        for name in files:
-            if name.endswith(".index") and "trained" not in name:
-                index_paths.append(os.path.join(root, name))
+def find_index_files():
+    """Return every finished index file (not the intermediate "trained_*" ones), sorted."""
+    found = set()
+    for folder in (index_root, outside_index_root, weight_root):
+        if not folder or not os.path.isdir(folder):
+            continue
+        for root, dirs, files in os.walk(folder, topdown=False):
+            for name in files:
+                if name.endswith(".index") and "trained" not in name:
+                    found.add(os.path.join(root, name))
+    return sorted(found)
 
 
-lookup_indices(index_root)
-lookup_indices(outside_index_root)
+index_paths = find_index_files()
 uvr5_names = []
 for name in os.listdir(weight_uvr5_root):
     if name.endswith(".pth") or "onnx" in name:
@@ -203,13 +207,8 @@ def change_choices():
     for name in os.listdir(weight_root):
         if name.endswith(".pth"):
             names.append(name)
-    index_paths = []
-    for root, dirs, files in os.walk(index_root, topdown=False):
-        for name in files:
-            if name.endswith(".index") and "trained" not in name:
-                index_paths.append(os.path.join(root, name))
     return {"choices": sorted(names), "__type__": "update"}, {
-        "choices": sorted(index_paths),
+        "choices": find_index_files(),
         "__type__": "update",
     }
 
@@ -733,34 +732,20 @@ def train_index(exp_dir1, version19):
     batch_size_add = 8192
     for i in range(0, big_npy.shape[0], batch_size_add):
         index.add(big_npy[i : i + batch_size_add])
-    faiss.write_index(
-        index,
-        "%s/added_IVF%s_Flat_nprobe_%s_%s_%s.index"
-        % (exp_dir, n_ivf, index_ivf.nprobe, exp_dir1, version19),
+    # The finished index is saved next to the model weights (weight_root), not in logs/. The
+    # intermediate "trained_*.index" stays in the experiment folder under logs/.
+    os.makedirs(weight_root, exist_ok=True)
+    added_index_name = "added_IVF%s_Flat_nprobe_%s_%s_%s.index" % (
+        n_ivf,
+        index_ivf.nprobe,
+        exp_dir1,
+        version19,
     )
-    infos.append(
-        "Index built: added_IVF%s_Flat_nprobe_%s_%s_%s.index"
-        % (n_ivf, index_ivf.nprobe, exp_dir1, version19)
-    )
-    try:
-        link = os.link if platform.system() == "Windows" else os.symlink
-        link(
-            "%s/added_IVF%s_Flat_nprobe_%s_%s_%s.index"
-            % (exp_dir, n_ivf, index_ivf.nprobe, exp_dir1, version19),
-            "%s/%s_IVF%s_Flat_nprobe_%s_%s_%s.index"
-            % (
-                outside_index_root,
-                exp_dir1,
-                n_ivf,
-                index_ivf.nprobe,
-                exp_dir1,
-                version19,
-            ),
-        )
-        infos.append("Linked the index into the external folder %s" % (outside_index_root))
-    except Exception:
-        infos.append("Could not link the index into the external folder %s" % (outside_index_root))
-
+    added_index_path = os.path.join(weight_root, added_index_name)
+    tmp_index_path = added_index_path + ".tmp"
+    faiss.write_index(index, tmp_index_path)
+    os.replace(tmp_index_path, added_index_path)  # never leave a half-written index behind
+    infos.append("Index built: %s" % added_index_path)
     # faiss.write_index(index, '%s/added_IVF%s_Flat_FastScan_%s.index'%(exp_dir,n_ivf,version19))
     # infos.append("Index built: added_IVF%s_Flat_FastScan_%s.index"%(n_ivf,version19))
     yield "\n".join(infos)

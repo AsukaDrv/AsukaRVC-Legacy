@@ -1,8 +1,9 @@
 import os
 import platform
 import subprocess
+import warnings
 
-import ffmpeg
+import librosa
 import numpy as np
 
 # container -> (ffmpeg muxer, audio codec)
@@ -35,18 +36,17 @@ def wav2(input_path, output_path, format):
 def load_audio(file, sr):
     """Decode, down-mix to mono and resample any audio file to float32 at `sr`."""
     try:
-        # https://github.com/openai/whisper/blob/main/whisper/audio.py#L26
-        # Requires the ffmpeg CLI to be installed and on PATH.
         file = clean_path(file)
-        out, _ = (
-            ffmpeg.input(file, threads=0)
-            .output("-", format="f32le", acodec="pcm_f32le", ac=1, ar=sr)
-            .run(cmd=["ffmpeg", "-nostdin"], capture_stdout=True, capture_stderr=True)
-        )
+        with warnings.catch_warnings():
+            # librosa reads with soundfile first and falls back to audioread for formats such as
+            # m4a. The fallback works but prints deprecation warnings on every call.
+            warnings.simplefilter("ignore", category=UserWarning)
+            warnings.simplefilter("ignore", category=FutureWarning)
+            audio, _ = librosa.load(file, sr=sr, mono=True)
     except Exception as e:
         raise RuntimeError(f"Failed to load audio: {e}") from e
 
-    return np.frombuffer(out, np.float32).flatten()
+    return np.ascontiguousarray(audio, dtype=np.float32).flatten()
 
 
 def clean_path(path_str):

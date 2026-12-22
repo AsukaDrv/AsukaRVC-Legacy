@@ -16,7 +16,7 @@ See [docs/FEATURES.md](docs/FEATURES.md) for details.
 
 ## Quick start
 
-Requirements: Python 3.13 (uv can install it for you), ffmpeg on your PATH, and an NVIDIA GPU with CUDA for training (CPU inference works but is slow).
+Requirements: Python 3.13 (uv can install it for you), ffmpeg on your PATH (only needed to export mp3/m4a/ogg and to read formats such as m4a), and an NVIDIA GPU with CUDA for training (CPU inference works but is slow).
 
 Linux and macOS:
 
@@ -81,7 +81,6 @@ AsukaRVC Legacy stands on the work of many people and projects. Thank you to all
 **Project**
 
 - AsukaDev: author and maintainer (see [LICENSE](LICENSE)).
-- BF667: contributor (training fixes, the `tools/ez` easy modules, project docs).
 
 **Original project and code adapted from other projects**
 
@@ -89,7 +88,6 @@ AsukaRVC Legacy stands on the work of many people and projects. Thank you to all
 - [Applio](https://github.com/IAHispano/Applio) by IAHispano: the RMVPE inference path (windowed extraction, chunked network pass, vectorised cents decoding) is adapted from `rvc/lib/predictors/RMVPE.py` and `chunking.py` (MIT License, Copyright (c) 2026 AI Hispano). See `rvc/lib/chunking.py`.
 - [RVC-Models-Downloader](https://github.com/RVC-Project/RVC-Models-Downloader): the idea behind `rvc/lib/rvcmd.py`.
 - [librosa](https://github.com/librosa/librosa): `get_rms` in `rvc/lib/slicer2.py` is obtained from librosa.
-- [OpenAI Whisper](https://github.com/openai/whisper): the ffmpeg-based audio loading in `rvc/lib/audio.py` follows `whisper/audio.py`.
 - [ASimilarityCalculatior](https://huggingface.co/JosephusCheung/ASimilarityCalculatior) by JosephusCheung: reference for `rvc/tools/cmd/calc_rvc_model_similarity.py`.
 
 **Models and research**

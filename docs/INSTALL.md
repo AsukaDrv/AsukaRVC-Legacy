@@ -6,7 +6,7 @@
 - **uv**, the fast Python package manager. Install it once:
   - Linux and macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`
   - Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-- **ffmpeg** on your PATH. It is used to read and write audio formats.
+- **ffmpeg** on your PATH. Audio is loaded with librosa (wav, flac, ogg and most mp3 files need nothing else); ffmpeg is used to export mp3, m4a and ogg, and to read formats librosa cannot decode itself, such as m4a.
 - **NVIDIA GPU with CUDA** (recommended for training). CPU inference works but is slow.
 
 ## 2. Install the dependencies

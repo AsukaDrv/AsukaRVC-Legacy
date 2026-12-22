@@ -33,7 +33,7 @@ Guidance for working in this repository (AsukaRVC Legacy, a Retrieval-based Voic
 
 ## Running and checking
 
-- Install with `./install.sh` (Linux/macOS) or `install.bat` (Windows). Python 3.13, ffmpeg on PATH.
+- Install with `./install.sh` (Linux/macOS) or `install.bat` (Windows). Python 3.13, ffmpeg on PATH. Audio is loaded with librosa (`rvc/lib/audio.py: load_audio`); ffmpeg is still used for exporting formats (`wav2`) and as librosa's fallback decoder.
 - There is no test suite. After changing training code, run `python -m py_compile` on the files you touched, then run `rvc/modules/train/train.py` for one or two epochs on a tiny dataset (CPU is fine, use `-bs 1` and `RVC_NUM_WORKERS=0`) and check that `assets/weights/<name>.pth` is produced and the process exits with code 0.
 - `train.py` arguments: `-e` experiment, `-sr` sample rate, `-f0` 0/1, `-bs` batch size, `-te` total epochs, `-se` save every N epochs, `-l` keep only latest checkpoint, `-c` cache data on GPU, `-sw` save a weight file at every save point, `-v` version (`v1`/`v2`), `-g` GPUs, `-pg`/`-pd` pretrained G/D.
 

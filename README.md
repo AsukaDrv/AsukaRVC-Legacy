@@ -104,8 +104,6 @@ AsukaRVC Legacy stands on the work of many people and projects. Thank you to all
 - [PyTorch](https://pytorch.org/), [Faiss](https://github.com/facebookresearch/faiss) (Meta), [Gradio](https://github.com/gradio-app/gradio) and the [sonic-coders/gradio3](https://github.com/sonic-coders/gradio3) fork used for Python 3.13 support, [ONNX Runtime](https://onnxruntime.ai/), [uv](https://github.com/astral-sh/uv), and every package listed in `requirements.txt`.
 - Pretrained models are hosted on Hugging Face by Asukaa02, Rejekts and R-Kentaren (see `rvc/tools/download_models.py`).
 
-If you think a credit is missing or wrong, please open an issue or a pull request.
-
 ## License
 
 See [LICENSE](LICENSE).

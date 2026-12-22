@@ -141,6 +141,24 @@ def load_checkpoint(checkpoint_path, model, optimizer=None, load_opt=1):
     return model, optimizer, learning_rate, iteration
 
 
+def atomic_torch_save(obj, path):
+    """torch.save() that never leaves a half-written file at `path`.
+
+    The data goes to a temporary file next to the target and replaces it only when the write
+    finished. If training is stopped or killed while saving (Stop button, out of memory),
+    the previous checkpoint stays intact instead of becoming a truncated, unloadable file.
+    The temporary name does not end in ".pth", so latest_checkpoint_path() never picks it up.
+    """
+    tmp_path = path + ".tmp"
+    try:
+        torch.save(obj, tmp_path)
+        os.replace(tmp_path, path)
+    except BaseException:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+
+
 def save_checkpoint(model, optimizer, learning_rate, iteration, checkpoint_path):
     logger.info(
         "Saving model and optimizer state at epoch {} to {}".format(
@@ -151,7 +169,7 @@ def save_checkpoint(model, optimizer, learning_rate, iteration, checkpoint_path)
         state_dict = model.module.state_dict()
     else:
         state_dict = model.state_dict()
-    torch.save(
+    atomic_torch_save(
         {
             "model": state_dict,
             "iteration": iteration,

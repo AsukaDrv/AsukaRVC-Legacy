@@ -66,6 +66,87 @@ def format_seconds(seconds):
     return str(datetime.timedelta(seconds=int(seconds)))
 
 
+# Exit code of the rank-0 training process when the final model was saved successfully.
+# Any other exit code means the run failed or was interrupted.
+EXIT_OK = 0
+EXIT_FAILED = 1
+
+
+def get_num_workers():
+    """Return how many DataLoader worker processes to start.
+
+    Training uses the "spawn" start method, so every worker is a fresh process that imports
+    this whole module again. That costs several hundred MB of RAM per worker, which is enough
+    to get the run killed by the out-of-memory killer on small machines. So never start more
+    workers than there are CPU cores. People can still override the value with the
+    RVC_NUM_WORKERS environment variable (0 loads the data inside the training process).
+    """
+    default = min(4, os.cpu_count() or 1)
+    raw = os.environ.get("RVC_NUM_WORKERS", "").strip()
+    if not raw:
+        return default
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return default
+
+
+def describe_exit_code(code):
+    """Turn a multiprocessing exit code into something a person can act on."""
+    if code is None:
+        return "still running"
+    if code < 0:
+        reason = "killed by signal %d" % -code
+        if -code == 9:
+            reason += " (usually the system ran out of memory)"
+        return reason
+    return "exit code %d" % code
+
+
+def wait_for_training(children, log):
+    """Wait for the training processes and return the exit code of this program.
+
+    Rank 0 owns the run: it exits with EXIT_OK only after the final model was saved. If any
+    process dies abnormally (crash, out of memory, killed), the whole run is stopped instead of
+    leaving the other ranks blocked in a collective operation, and the failure is reported to
+    whoever started this program.
+    """
+    rank0 = children[0]
+    code = None
+    while code is None:
+        if rank0.exitcode is not None:
+            code = EXIT_OK if rank0.exitcode == EXIT_OK else EXIT_FAILED
+            if code != EXIT_OK:
+                log.error(
+                    "Training process (rank 0) stopped unexpectedly: %s",
+                    describe_exit_code(rank0.exitcode),
+                )
+            break
+        for rank, child in enumerate(children[1:], start=1):
+            if child.exitcode not in (None, 0):
+                log.error(
+                    "Training process (rank %d) stopped unexpectedly: %s",
+                    rank,
+                    describe_exit_code(child.exitcode),
+                )
+                code = EXIT_FAILED
+                break
+        if code is None:
+            sleep(1)
+
+    # Rank 0 leaves through os._exit, so the other ranks never get a chance to finish by
+    # themselves. Stop whatever is still running.
+    for child in children:
+        if child.is_alive():
+            child.terminate()
+    for child in children:
+        child.join(timeout=10)
+        if child.is_alive():
+            child.kill()
+            child.join()
+    return code
+
+
 hps = utils.get_hparams()
 os.environ["CUDA_VISIBLE_DEVICES"] = hps.gpus.replace("-", ",")
 n_gpus = len(hps.gpus.split("-"))
@@ -134,6 +215,16 @@ from rvc.lib.train.process_ckpt import savee
 global_step = 0
 
 
+def to_float(value):
+    """Convert a loss (tensor or plain number) to a Python float.
+
+    The tensor is detached first: float() on a tensor that still requires grad raises a warning.
+    """
+    if torch.is_tensor(value):
+        value = value.detach()
+    return float(value)
+
+
 class EpochRecorder:
     def __init__(self):
         self.last_time = ttime()
@@ -169,8 +260,10 @@ def main():
         children.append(subproc)
         subproc.start()
 
-    for i in range(n_gpus):
-        children[i].join()
+    code = wait_for_training(children, log)
+    if code != EXIT_OK:
+        log.error("Training failed. See the messages above and %s", os.path.join(hps.model_dir, "train.log"))
+    sys.exit(code)
 
 
 def run(rank, n_gpus, hps, logger: logging.Logger):
@@ -219,27 +312,32 @@ def run(rank, n_gpus, hps, logger: logging.Logger):
         rank=rank,
         shuffle=True,
     )
-    # It is possible that dataloader's workers are out of shared memory. Please try to raise your shared memory limit.
-    # num_workers=8 -> num_workers=4
+    # The workers can run out of shared memory or RAM. See get_num_workers() for how the count
+    # is chosen and how to lower it.
     if hps.if_f0 == 1:
         collate_fn = TextAudioCollateMultiNSFsid()
     else:
         collate_fn = TextAudioCollate()
+    num_workers = get_num_workers()
+    loader_kwargs = {}
+    if num_workers > 0:
+        # persistent_workers and prefetch_factor are only valid together with worker processes.
+        loader_kwargs.update(persistent_workers=True, prefetch_factor=4)
     train_loader = DataLoader(
         train_dataset,
-        num_workers=4,
+        num_workers=num_workers,
         shuffle=False,
-        pin_memory=True,
+        pin_memory=torch.cuda.is_available(),
         collate_fn=collate_fn,
         batch_sampler=train_sampler,
-        persistent_workers=True,
-        prefetch_factor=8,
+        **loader_kwargs,
     )
     if rank == 0:
         logger.info(
-            "Dataset: %d samples | %d steps per epoch",
+            "Dataset: %d samples | %d steps per epoch | %d data worker(s)",
             len(train_dataset),
             len(train_loader),
+            num_workers,
         )
     if hps.if_f0 == 1:
         net_g = RVC_Model_f0(
@@ -284,29 +382,48 @@ def run(rank, n_gpus, hps, logger: logging.Logger):
         net_g = DDP(net_g)
         net_d = DDP(net_d)
 
-    try:  # resume automatically if loading succeeds
-        _, _, _, epoch_str = utils.load_checkpoint(
-            utils.latest_checkpoint_path(hps.model_dir, "D_*.pth"), net_d, optim_d
-        )  # D usually loads fine
+    resumed = False
+    resume_error = None
+    try:  # resume automatically if the checkpoints can be loaded
+        d_path = utils.latest_checkpoint_path(hps.model_dir, "D_*.pth")
+        g_path = utils.latest_checkpoint_path(hps.model_dir, "G_*.pth")
+        # Open both files before touching the models. Otherwise an unreadable G checkpoint
+        # would be found only after D was loaded, leaving a trained discriminator paired
+        # with a fresh generator. mmap keeps this check cheap; a truncated file fails here.
+        for checkpoint_path in (d_path, g_path):
+            torch.load(
+                checkpoint_path, map_location="cpu", mmap=True, weights_only=False
+            )
+        _, _, _, epoch_str = utils.load_checkpoint(d_path, net_d, optim_d)
         if rank == 0:
             logger.info("Loaded discriminator checkpoint")
-        # _, _, _, epoch_str = utils.load_checkpoint(utils.latest_checkpoint_path(hps.model_dir, "G_*.pth"), net_g, optim_g,load_opt=0)
-        _, _, _, epoch_str = utils.load_checkpoint(
-            utils.latest_checkpoint_path(hps.model_dir, "G_*.pth"), net_g, optim_g
-        )
+        _, _, _, epoch_str = utils.load_checkpoint(g_path, net_g, optim_g)
         global_step = (epoch_str - 1) * len(train_loader)
+        resumed = True
         if rank == 0:
             logger.info(
                 "Resuming from epoch %d (global_step=%d)", epoch_str, global_step
             )
-        # epoch_str = 1
-        # global_step = 0
-    except:  # if the first load fails, load the pretrained weights
-        # traceback.print_exc()
+    except IndexError:
+        pass  # there is no D_*.pth / G_*.pth file yet: this is a new run
+    except Exception as error:
+        # A checkpoint exists but cannot be used, for example because the file is truncated
+        # (training was killed while it was being written) or belongs to another model.
+        resume_error = error
+
+    if not resumed:  # new run, or unusable checkpoints: start from the pretrained weights
         epoch_str = 1
         global_step = 0
         if rank == 0:
-            logger.info("No checkpoint found, starting from epoch 1")
+            if resume_error is None:
+                logger.info("No checkpoint found, starting from epoch 1")
+            else:
+                logger.warning(
+                    "Could not resume from the existing checkpoints (%s: %s). "
+                    "Starting from epoch 1 instead.",
+                    type(resume_error).__name__,
+                    resume_error,
+                )
         if hps.pretrainG != "":
             if rank == 0:
                 logger.info("Loaded pretrained G: %s" % (hps.pretrainG))
@@ -375,6 +492,17 @@ def run(rank, n_gpus, hps, logger: logging.Logger):
             )
         scheduler_g.step()
         scheduler_d.step()
+
+    # The last epoch normally ends the process from inside train_and_evaluate() after the final
+    # model was saved. Getting here means the loop ran out before total_epoch was reached.
+    if rank == 0:
+        logger.error(
+            "The epoch loop ended before total_epoch=%s was reached (config epochs=%s). "
+            "No final model was saved.",
+            hps.total_epoch,
+            hps.train.epochs,
+        )
+        sys.exit(EXIT_FAILED)
 
 
 def train_and_evaluate(
@@ -606,12 +734,13 @@ def train_and_evaluate(
                 if loss_kl > 9:
                     loss_kl = 9
 
-                # .item() only on log steps to avoid a GPU sync every step
-                v_disc = float(loss_disc)
-                v_gen = float(loss_gen)
-                v_fm = float(loss_fm)
-                v_mel = float(loss_mel)
-                v_kl = float(loss_kl)
+                # Converted only on log steps to avoid a GPU sync every step.
+                # loss_mel and loss_kl may already be plain numbers after the clamping above.
+                v_disc = to_float(loss_disc)
+                v_gen = to_float(loss_gen)
+                v_fm = to_float(loss_fm)
+                v_mel = to_float(loss_mel)
+                v_kl = to_float(loss_kl)
 
                 logger.info(
                     "Epoch %d/%d [%3.0f%%] step=%d lr=%.2e | "
@@ -756,16 +885,24 @@ def train_and_evaluate(
             ckpt = net_g.module.state_dict()
         else:
             ckpt = net_g.state_dict()
-        logger.info(
-            "saving final ckpt:%s"
-            % (
-                savee(
-                    ckpt, hps.sample_rate, hps.if_f0, hps.name, epoch, hps.version, hps
-                )
-            )
+        result = savee(
+            ckpt, hps.sample_rate, hps.if_f0, hps.name, epoch, hps.version, hps
         )
+        if result == "Success.":
+            logger.info("Saved final model: assets/weights/%s.pth", hps.name)
+            exit_code = EXIT_OK
+        else:
+            # savee() returns the traceback as text instead of raising.
+            logger.error("Could not save the final model:\n%s", result)
+            exit_code = EXIT_FAILED
+        if writers is not None:
+            writer.flush()
+            writer_eval.flush()
+        logging.shutdown()  # os._exit below skips the normal flush of the log handlers
         sleep(1)
-        os._exit(2333333)
+        # os._exit also stops the persistent DataLoader workers, which would otherwise keep
+        # this process alive. The exit code tells wait_for_training() how the run ended.
+        os._exit(exit_code)
 
 
 if __name__ == "__main__":

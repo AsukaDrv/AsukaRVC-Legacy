@@ -345,7 +345,10 @@ def easy_train(
         if "error" in outcome:
             yield fail(2, "Training crashed.", _tail(outcome["error"]))
             return
-        if not glob.glob(os.path.join(ROOT, "assets", "weights", name + "*.pth")):
+        # click_train() reports a failed run through its message. Checking only for a model file
+        # would accept an old model with the same name left over from an earlier run.
+        train_failed = str(outcome.get("msg", "")).startswith(o.TRAIN_FAILED_PREFIX)
+        if train_failed or not glob.glob(os.path.join(ROOT, "assets", "weights", name + "*.pth")):
             tail = ""
             if os.path.isfile(train_log):
                 with open(train_log, "r", errors="ignore") as fh:

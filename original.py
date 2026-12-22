@@ -156,7 +156,7 @@ if if_gpu_ok and len(gpu_infos) > 0:
     gpu_info = "\n".join(gpu_infos)
     default_batch_size = min(mem) // 2
 else:
-    gpu_info = i18n("很遗憾您这没有能用的显卡来支持您训练")
+    gpu_info = "No usable GPU was found for training."
     default_batch_size = 1
 gpus = "-".join([i[0] for i in gpu_infos])
 
@@ -229,6 +229,11 @@ sr_dict = {
     "40k": 40000,
     "48k": 48000,
 }
+
+
+# click_train() returns a message starting with this text when the training process failed
+# or was stopped before it saved the final model. Callers can test for it.
+TRAIN_FAILED_PREFIX = "Training did not finish"
 
 
 def if_done(done, p):
@@ -649,7 +654,15 @@ def click_train(
     logger.info("Execute: " + cmd)
     p = tracked_popen(cmd, shell=True, cwd=now_dir)
     p.wait()
-    return "训练结束, 您可查看控制台训练日志或实验文件夹下的train.log"
+    log_hint = "logs/%s/train.log" % exp_dir1
+    if p.returncode != 0:
+        # train.py exits with 0 only after the final model was saved.
+        return "%s (exit code %s). See the console output or %s." % (
+            TRAIN_FAILED_PREFIX,
+            p.returncode,
+            log_hint,
+        )
+    return "Training finished. See the console output or %s for details." % log_hint
 
 
 # but4.click(train_index, [exp_dir1], info3)
@@ -662,11 +675,12 @@ def train_index(exp_dir1, version19):
         if version19 == "v1"
         else os.path.join(exp_dir, "3_feature768")
     )
-    if not os.path.exists(feature_dir):
-        return "请先进行特征提取!"
+    # This function is a generator, so a plain `return "message"` would be swallowed and the
+    # caller would see no output at all. Yield the message, then stop.
+    if not os.path.exists(feature_dir) or len(os.listdir(feature_dir)) == 0:
+        yield "Run feature extraction first: no extracted features were found in %s." % feature_dir
+        return
     listdir_res = list(os.listdir(feature_dir))
-    if len(listdir_res) == 0:
-        return "请先进行特征提取！"
     infos = []
     npys = []
     for name in sorted(listdir_res):
@@ -698,7 +712,8 @@ def train_index(exp_dir1, version19):
             yield "\n".join(infos)
 
     np.save(os.path.join(exp_dir, "total_fea.npy"), big_npy)
-    n_ivf = min(int(16 * np.sqrt(big_npy.shape[0])), big_npy.shape[0] // 39)
+    # faiss needs at least one cell, and fewer than 39 vectors per cell only trains badly
+    n_ivf = max(1, min(int(16 * np.sqrt(big_npy.shape[0])), big_npy.shape[0] // 39))
     infos.append("%s,%s" % (big_npy.shape, n_ivf))
     yield "\n".join(infos)
     index = faiss.index_factory(256 if version19 == "v1" else 768, "IVF%s,Flat" % n_ivf)
@@ -724,7 +739,7 @@ def train_index(exp_dir1, version19):
         % (exp_dir, n_ivf, index_ivf.nprobe, exp_dir1, version19),
     )
     infos.append(
-        "成功构建索引 added_IVF%s_Flat_nprobe_%s_%s_%s.index"
+        "Index built: added_IVF%s_Flat_nprobe_%s_%s_%s.index"
         % (n_ivf, index_ivf.nprobe, exp_dir1, version19)
     )
     try:
@@ -742,12 +757,12 @@ def train_index(exp_dir1, version19):
                 version19,
             ),
         )
-        infos.append("链接索引到外部-%s" % (outside_index_root))
-    except:
-        infos.append("链接索引到外部-%s失败" % (outside_index_root))
+        infos.append("Linked the index into the external folder %s" % (outside_index_root))
+    except Exception:
+        infos.append("Could not link the index into the external folder %s" % (outside_index_root))
 
     # faiss.write_index(index, '%s/added_IVF%s_Flat_FastScan_%s.index'%(exp_dir,n_ivf,version19))
-    # infos.append("成功构建索引，added_IVF%s_Flat_FastScan_%s.index"%(n_ivf,version19))
+    # infos.append("Index built: added_IVF%s_Flat_FastScan_%s.index"%(n_ivf,version19))
     yield "\n".join(infos)
 
 
@@ -779,11 +794,11 @@ def train1key(
         return "\n".join(infos)
 
     # step1: process data
-    yield get_info_str(i18n("step1:正在处理数据"))
+    yield get_info_str("Step 1: Processing data")
     [get_info_str(_) for _ in preprocess_dataset(trainset_dir4, exp_dir1, sr2, np7)]
 
     # step2a: extract pitch
-    yield get_info_str(i18n("step2:正在提取音高&正在提取特征"))
+    yield get_info_str("Step 2: Extracting pitch and features")
     [
         get_info_str(_)
         for _ in extract_f0_feature(
@@ -792,8 +807,8 @@ def train1key(
     ]
 
     # step3a: train model
-    yield get_info_str(i18n("step3a:正在训练模型"))
-    click_train(
+    yield get_info_str("Step 3a: Training the model")
+    train_message = click_train(
         exp_dir1,
         sr2,
         if_f0_3,
@@ -809,13 +824,14 @@ def train1key(
         if_save_every_weights18,
         version19,
     )
-    yield get_info_str(
-        i18n("训练结束, 您可查看控制台训练日志或实验文件夹下的train.log")
-    )
+    yield get_info_str(train_message)
+    if train_message.startswith(TRAIN_FAILED_PREFIX):
+        # Without a trained model there is nothing worth indexing: stop here.
+        return
 
     # step3b: train index
     [get_info_str(_) for _ in train_index(exp_dir1, version19)]
-    yield get_info_str(i18n("全流程结束！"))
+    yield get_info_str("All steps are complete!")
 
 
 #                    ckpt_path2.change(change_info_,[ckpt_path2],[sr__,if_f0__])

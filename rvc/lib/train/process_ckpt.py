@@ -42,7 +42,11 @@ def savee(ckpt, sr, if_f0, name, epoch, version, hps):
         opt["sr"] = sr
         opt["f0"] = if_f0
         opt["version"] = version
-        torch.save(opt, "assets/weights/%s.pth" % name)
+        os.makedirs("assets/weights", exist_ok=True)
+        path = "assets/weights/%s.pth" % name
+        tmp_path = path + ".tmp"
+        torch.save(opt, tmp_path)
+        os.replace(tmp_path, path)  # a half-written model must never replace a good one
         return "Success."
     except:
         return traceback.format_exc()
@@ -51,7 +55,7 @@ def savee(ckpt, sr, if_f0, name, epoch, version, hps):
 def show_info(path):
     try:
         a = torch.load(path, map_location="cpu", weights_only=False)
-        return "模型信息:%s\nsample rate:%s\n模型是否输入音高引导:%s\n版本:%s" % (
+        return "Model info: %s\nSample rate: %s\nPitch guidance (f0): %s\nVersion: %s" % (
             a.get("info", "None"),
             a.get("sr", "None"),
             a.get("f0", "None"),

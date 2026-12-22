@@ -1,10 +1,10 @@
 from original import *
 import shutil, glob, os, logging
-from easyfuncs import download_from_url, CachedModels
+from tools.ez.easyfuncs import download_from_url, CachedModels
 from rvc.modules.uvr5.modules import uvr, list_uvr5_models
 from rvc.modules.uvr5 import catalog as uvr_catalog
 from rvc.lib.ui_theme import FORCE_LIGHT_JS, blocks_kwargs
-import easytrain as et
+import tools.ez.easytrain as et
 def configure_logging_libs(debug=False):
     modules = [
       "numba",

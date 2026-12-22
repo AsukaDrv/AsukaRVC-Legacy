@@ -11,7 +11,7 @@ Guidance for working in this repository (AsukaRVC Legacy, a Retrieval-based Voic
 
 - `demo.py`: Gradio web UI entry point (`python demo.py`). It imports everything from `original.py`.
 - `original.py`: core UI functions: `preprocess_dataset`, `extract_f0_feature`, `click_train`, `train_index`, `train1key`.
-- `easytrain.py`: the simplified training flow. It calls the functions in `original.py`.
+- `tools/ez/`: the "easy" modules imported by `demo.py` (`tools.ez.easytrain`, `tools.ez.easyfuncs`, `tools.ez.easy_sync`). `easytrain.py` is the simplified training flow and calls the functions in `original.py`. Run the app from the repository root so `original` and `rvc` are importable.
 - `rvc/modules/train/`: standalone training scripts started as subprocesses: `preprocess.py`, `extract/*.py`, `extract_feature_print.py`, `train.py`.
 - `rvc/lib/train/`: training helpers (`utils.py`, `data_utils.py`, `losses.py`, `mel_processing.py`, `process_ckpt.py`).
 - `rvc/lib/infer_pack/`: model definitions. `rvc/modules/vc/`: inference.
@@ -27,7 +27,7 @@ Guidance for working in this repository (AsukaRVC Legacy, a Retrieval-based Voic
 ## Training contract
 
 - `rvc/modules/train/train.py` exits with code 0 only after the final model was saved. Any other code means the run failed or was stopped.
-- `click_train()` returns a message that starts with `TRAIN_FAILED_PREFIX` (defined in `original.py`) when training failed. `train1key` and `easytrain.py` use it to stop instead of continuing to build the index. Keep that contract when you change either side.
+- `click_train()` returns a message that starts with `TRAIN_FAILED_PREFIX` (defined in `original.py`) when training failed. `train1key` and `tools/ez/easytrain.py` use it to stop instead of continuing to build the index. Keep that contract when you change either side.
 - Checkpoints and the final model are written to a temporary file and then renamed (`os.replace`). Keep it that way so a stopped run never leaves a half-written `.pth` or `.index`.
 - DataLoader workers default to `min(4, cpu_count)`. Set `RVC_NUM_WORKERS` to change it (`0` loads data in the main process). Lower it on machines with little RAM.
 

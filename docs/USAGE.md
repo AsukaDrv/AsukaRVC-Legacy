@@ -56,7 +56,7 @@ Each command accepts `--f0method rmvpe|fcpe`. The CLI tools do not expose High R
 2. In **Training**, give the experiment a name, choose the sample rate and version, and point to the dataset.
 3. Run **Preprocess**, then **Extract features** (the pitch method is chosen here too), then **Train**.
 4. Build the index with **Train index**.
-5. The finished model goes to `assets/weights/` and the index to `logs/`.
+5. The finished model and the index both go to `assets/weights/`.
 
 ## Training the easy way
 

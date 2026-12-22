@@ -24,7 +24,8 @@ import torch
 import original as o
 from rvc.lib.contentvec import DEFAULT_CONTENTVEC_PATH, resolve_contentvec_path
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+# This file lives in <repo>/tools/ez/, so the repository root is two folders up.
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 AUDIO_EXT = (".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac", ".opus")
 
 # label -> (total epochs, save every N epochs)
@@ -222,7 +223,8 @@ def download_required(sr, if_f0, version, f0method):
 def collect_results(name):
     n = clean_name(name)
     files = sorted(glob.glob(os.path.join(ROOT, "assets", "weights", n + "*.pth")))
-    files += sorted(glob.glob(os.path.join(ROOT, "logs", n, "added_*.index")))
+    # The finished index is saved next to the model, in assets/weights/.
+    files += sorted(glob.glob(os.path.join(ROOT, "assets", "weights", "added_*_" + n + "_*.index")))
     if not files:
         gr.Warning("No model files for “%s” yet. Train it first." % n)
     return files

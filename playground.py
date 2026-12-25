@@ -14,11 +14,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from datetime import datetime
 
 import numpy as np
 import torch
+from scipy.io import wavfile
 
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT_DIR)
@@ -49,6 +51,12 @@ AUDIO_DIR = os.path.join(ROOT_DIR, "audios")
 INFER_CLI = os.path.join(ROOT_DIR, "rvc", "tools", "cmd", "infer_cli.py")
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".ogg", ".flac", ".aac")
 MODEL_EXTENSIONS = (".pth", ".index", ".zip")
+
+# Conversion settings shared by the single and the batch conversion (not shown in the UI).
+FILTER_RADIUS = 3
+RESAMPLE_SR = 0
+RMS_MIX_RATE = 0.0
+PROTECT = 0.0
 
 # Base models downloaded on first start if they are missing.
 DEFAULT_ASSETS = {
@@ -94,6 +102,17 @@ def show_available(folder, suffix=None):
     if not os.path.isdir(folder):
         return [""]
     names = sorted(n for n in os.listdir(folder) if suffix is None or n.endswith(suffix))
+    return names or [""]
+
+
+def show_audio():
+    """Audio files in the audios folder (no sub-folders, no other file types). Never empty."""
+    if not os.path.isdir(AUDIO_DIR):
+        return [""]
+    names = sorted(
+        n for n in os.listdir(AUDIO_DIR)
+        if n.lower().endswith(AUDIO_EXTENSIONS) and os.path.isfile(os.path.join(AUDIO_DIR, n))
+    )
     return names or [""]
 
 
@@ -273,7 +292,7 @@ def find_index_file(index_name):
 
 
 def convert(audio_name, model_name, index_name, index_rate, pitch, method):
-    no_audio_update = {"choices": show_available(AUDIO_DIR), "__type__": "update"}
+    no_audio_update = {"choices": show_audio(), "__type__": "update"}
 
     if not model_name:
         warn(i18n("Please select a voice model first."))
@@ -303,10 +322,10 @@ def convert(audio_name, model_name, index_name, index_rate, pitch, method):
         "--model_name", model_name,
         "--index_rate", str(float(index_rate)),
         "--device", device,
-        "--filter_radius", "3",
-        "--resample_sr", "0",
-        "--rms_mix_rate", "0.0",
-        "--protect", "0",
+        "--filter_radius", str(FILTER_RADIUS),
+        "--resample_sr", str(RESAMPLE_SR),
+        "--rms_mix_rate", str(RMS_MIX_RATE),
+        "--protect", str(PROTECT),
     ]
 
     result = subprocess.run(command, cwd=ROOT_DIR, capture_output=True, text=True)
@@ -321,7 +340,7 @@ def convert(audio_name, model_name, index_name, index_rate, pitch, method):
 
     logger.info("Conversion finished: %s", output_path)
     return (
-        {"choices": show_available(AUDIO_DIR), "__type__": "update", "value": output_name},
+        {"choices": show_audio(), "__type__": "update", "value": output_name},
         output_path,
         i18n("Conversion finished."),
     )
@@ -353,28 +372,158 @@ def stereo(audio, delay_ms=0.6):
 def upload_file(file):
     path = getattr(file, "name", file)
     if not path:
-        return {"choices": show_available(AUDIO_DIR), "__type__": "update"}
+        return {"choices": show_audio(), "__type__": "update"}
 
     filename = os.path.basename(path)
     if os.path.splitext(filename)[1].lower() not in AUDIO_EXTENSIONS:
         warn(i18n("Unsupported audio format."))
-        return {"choices": show_available(AUDIO_DIR), "__type__": "update"}
+        return {"choices": show_audio(), "__type__": "update"}
 
     os.makedirs(AUDIO_DIR, exist_ok=True)
     shutil.copy2(path, os.path.join(AUDIO_DIR, filename))
-    return {"choices": show_available(AUDIO_DIR), "__type__": "update", "value": filename}
+    return {"choices": show_audio(), "__type__": "update", "value": filename}
+
+
+def unique_path(folder, filename):
+    """folder/filename, or folder/name_2.ext, name_3.ext ... when that already exists."""
+    stem, ext = os.path.splitext(filename)
+    path = os.path.join(folder, filename)
+    number = 2
+    while os.path.exists(path):
+        path = os.path.join(folder, f"{stem}_{number}{ext}")
+        number += 1
+    return path
+
+
+def save_recording(file):
+    """Every microphone recording is called audio.wav; keep each one under its own name."""
+    path = getattr(file, "name", file)
+    if not path:
+        return {"choices": show_audio(), "__type__": "update"}
+    os.makedirs(AUDIO_DIR, exist_ok=True)
+    name = f"recording_{datetime.now():%Y%m%d_%H%M%S}{os.path.splitext(path)[1] or '.wav'}"
+    shutil.copy2(path, os.path.join(AUDIO_DIR, name))
+    return {"choices": show_audio(), "__type__": "update", "value": name}
 
 
 def refresh():
     return (
-        {"choices": show_available(AUDIO_DIR), "__type__": "update"},
+        {"choices": show_audio(), "__type__": "update"},
         {"choices": show_available(WEIGHTS_DIR, ".pth"), "__type__": "update"},
         {"choices": show_available(LOGS_DIR), "__type__": "update"},
+        {"choices": [n for n in show_audio() if n], "__type__": "update"},
     )
 
 
 def update_audio_player(choice):
     return os.path.join(AUDIO_DIR, choice) if choice else None
+
+
+# ----------------------------------------------------------------------------
+# Batch conversion
+# ----------------------------------------------------------------------------
+
+def collect_batch_sources(files, picked):
+    """Resolve uploaded files and files picked from audios/ into [(label, path)].
+
+    Picked names are reduced to their base name, so nothing outside audios/ can be read.
+    Unsupported file types, missing files and duplicates are left out (counted in `skipped`).
+    """
+    sources, skipped, seen = [], 0, set()
+
+    def add(label, path):
+        nonlocal skipped
+        key = os.path.abspath(path)
+        if key in seen or not os.path.isfile(path) or not label.lower().endswith(AUDIO_EXTENSIONS):
+            skipped += 1
+            return
+        seen.add(key)
+        sources.append((label, path))
+
+    for item in files or []:
+        path = getattr(item, "name", item)
+        if path:
+            add(os.path.basename(getattr(item, "orig_name", None) or path), path)
+    for name in picked or []:
+        if name:
+            add(os.path.basename(name), os.path.join(AUDIO_DIR, os.path.basename(name)))
+    return sources, skipped
+
+
+def batch_convert(files, picked, model_name, index_name, index_rate, pitch, method):
+    """Convert many files with one loaded model. A generator: it streams one line per file.
+
+    A file that fails is reported and skipped; the rest are still converted. The results
+    go to audios/batch_<time>/ and, when there is more than one, also into a zip.
+    """
+    if not model_name:
+        warn(i18n("Please select a voice model first."))
+        yield i18n("Please select a voice model first."), None
+        return
+    sources, skipped = collect_batch_sources(files, picked)
+    if not sources:
+        warn(i18n("Please add at least one audio file."))
+        yield i18n("Please add at least one audio file."), None
+        return
+
+    lines = []
+
+    def say(text):
+        lines.append(text)
+        return "\n".join(lines)
+
+    index_path = find_index_file(index_name)
+    if not index_path:
+        warn(i18n("Could not find a matching index file."))
+    try:
+        vc.get_vc(model_name)  # load the model once for the whole batch
+    except Exception as error:
+        log_failure(f"Could not load model {model_name}", error)
+        yield say(i18n("Could not load the voice model. Check the console for details.")), None
+        return
+
+    stamp = f"{datetime.now():%Y%m%d%H%M%S}"
+    out_dir = unique_path(AUDIO_DIR, f"batch_{stamp}")  # two batches in one second must not share a folder
+    os.makedirs(out_dir)
+    model_stem = os.path.splitext(model_name)[0]
+    total = len(sources)
+    header = i18n("Converting {count} file(s)...").format(count=total)
+    if skipped:
+        header += " " + i18n("({count} skipped: unsupported, missing or duplicate)").format(count=skipped)
+    yield say(header), None
+
+    results, failed = [], 0
+    for number, (label, path) in enumerate(sources, 1):
+        started = time.time()
+        try:
+            info, output = vc.vc_single(
+                0, path, int(pitch), None, method, index_path, None, float(index_rate),
+                FILTER_RADIUS, RESAMPLE_SR, RMS_MIX_RATE, PROTECT,
+            )
+            sample_rate, audio = output if output else (None, None)
+            if audio is None:
+                raise RuntimeError(last_lines(info, 1) or "no audio returned")
+            target = unique_path(out_dir, f"{os.path.splitext(label)[0]}_{model_stem}.wav")
+            wavfile.write(target, sample_rate, audio)
+            results.append(target)
+            line = f"[{number}/{total}] {label}: {i18n('done')} ({time.time() - started:.1f}s)"
+        except Exception as error:
+            failed += 1
+            log_failure(f"Batch conversion failed for {label}", error)
+            line = f"[{number}/{total}] {label}: {i18n('failed')} ({error})"
+        yield say(line), None
+
+    summary = i18n("{ok} converted, {bad} failed.").format(ok=len(results), bad=failed)
+    deliver = list(results)
+    if len(results) > 1:
+        archive = os.path.join(out_dir, f"converted_{stamp}.zip")
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+            for item in results:
+                bundle.write(item, os.path.basename(item))
+        deliver.insert(0, archive)
+    if results:
+        summary += " " + i18n("Saved in {folder}").format(folder=os.path.relpath(out_dir, ROOT_DIR))
+    yield say(summary), deliver or None
 
 
 # ----------------------------------------------------------------------------
@@ -387,7 +536,7 @@ def build_ui(catalog):
 
         with gr.Row():
             with gr.Column():
-                with gr.Tabs("Settings"):
+                with gr.Tabs():
                     with gr.TabItem(i18n("1. Choose a voice model")):
                         model_picker = gr.Dropdown(label=i18n("Model:"),choices=show_available(WEIGHTS_DIR, ".pth"),value=show_available(WEIGHTS_DIR, ".pth")[0],interactive=True,allow_custom_value=True)
                         index_picker = gr.Dropdown(label=i18n("Index:"),choices=show_available(LOGS_DIR),value=show_available(LOGS_DIR)[0],interactive=True,allow_custom_value=True)
@@ -414,8 +563,8 @@ def build_ui(catalog):
                 with gr.Tabs():
                     with gr.TabItem(i18n("2. Choose an audio file")):
                         recorder = gr.Microphone(label=i18n("Record audio here..."), type="filepath")
-                        audio_picker = gr.Dropdown(label="", choices=show_available(AUDIO_DIR), value="", interactive=True)
-                        recorder.stop_recording(upload_file, inputs=[recorder], outputs=[audio_picker])
+                        audio_picker = gr.Dropdown(label="", choices=show_audio(), value="", interactive=True)
+                        recorder.stop_recording(save_recording, inputs=[recorder], outputs=[audio_picker])
 
                     with gr.TabItem(i18n("Or upload a new file here")):
                         # Gradio 3 accepts "file", "binary" or "bytes"
@@ -429,6 +578,14 @@ def build_ui(catalog):
 
         with gr.Row():
             status = gr.Textbox(label=i18n("Status"), value="", interactive=False)
+
+        with gr.Accordion(i18n("Batch conversion"), open=False):
+            gr.Markdown(i18n("Convert many files in one go with the model and settings chosen above."))
+            batch_files = gr.Files(label=i18n("Drop several audio files here."), file_types=list(AUDIO_EXTENSIONS))
+            batch_pick = gr.Dropdown(label=i18n("Or pick files already in the audios folder:"), choices=[n for n in show_audio() if n], multiselect=True, interactive=True)
+            batch_button = gr.Button(i18n("Convert all"), variant="primary")
+            batch_status = gr.Textbox(label=i18n("Batch progress"), lines=8, max_lines=16, interactive=False)
+            batch_results = gr.Files(label=i18n("Converted files"))
 
         with gr.Row():
             with gr.Tabs():
@@ -450,11 +607,18 @@ def build_ui(catalog):
             inputs=[selected_import],
             outputs=[status, model_picker],
         )
-        audio_refresher.click(fn=refresh, inputs=[], outputs=[audio_picker, model_picker, index_picker])
+        audio_refresher.click(fn=refresh, inputs=[], outputs=[audio_picker, model_picker, index_picker, batch_pick], api_name="refresh")
         convert_button.click(
             fn=convert,
             inputs=[audio_picker, model_picker, index_picker, index_rate, pitch, method],
             outputs=[audio_picker, audio_player, status],
+            api_name="convert",
+        )
+        batch_button.click(
+            fn=batch_convert,
+            inputs=[batch_files, batch_pick, model_picker, index_picker, index_rate, pitch, method],
+            outputs=[batch_status, batch_results],
+            api_name="batch_convert",
         )
 
     return app

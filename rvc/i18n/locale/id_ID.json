@@ -170,5 +170,20 @@
     "Unsupported audio format.": "Format audio tidak didukung.",
     "Install mega.py to download from mega.nz links.": "Pasang mega.py untuk mengunduh dari tautan mega.nz.",
     "Install gdown to download from Google Drive links.": "Pasang gdown untuk mengunduh dari tautan Google Drive.",
-    "Unknown model selected.": "Model yang dipilih tidak dikenal."
+    "Unknown model selected.": "Model yang dipilih tidak dikenal.",
+    "Batch conversion": "Konversi massal",
+    "Convert many files in one go with the model and settings chosen above.": "Konversi banyak file sekaligus dengan model dan pengaturan di atas.",
+    "Drop several audio files here.": "Letakkan beberapa file audio di sini.",
+    "Or pick files already in the audios folder:": "Atau pilih file yang sudah ada di folder audios:",
+    "Convert all": "Konversi semua",
+    "Batch progress": "Progres konversi massal",
+    "Converted files": "File hasil konversi",
+    "Please add at least one audio file.": "Tambahkan minimal satu file audio.",
+    "Could not load the voice model. Check the console for details.": "Model suara tidak bisa dimuat. Lihat konsol untuk detailnya.",
+    "Converting {count} file(s)...": "Mengonversi {count} file...",
+    "({count} skipped: unsupported, missing or duplicate)": "({count} dilewati: format tidak didukung, tidak ada, atau duplikat)",
+    "done": "selesai",
+    "failed": "gagal",
+    "{ok} converted, {bad} failed.": "{ok} berhasil, {bad} gagal.",
+    "Saved in {folder}": "Disimpan di {folder}"
 }

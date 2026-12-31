@@ -6,6 +6,9 @@
 <img width="1101" height="730" alt="GUI" src="https://github.com/user-attachments/assets/e9d1185b-dff5-4b70-b0fe-d8bbc4c65d07" />
 <p align="center"><img src="assets/images/logo.png" alt="AsukaRVC" width="600"></p>
 
+---
+
+
 AsukaRVC Legacy is a Retrieval-based Voice Conversion (RVC) project built on the original RVC architecture. It is not based on Applio or other forks.
 
 ## Highlights
